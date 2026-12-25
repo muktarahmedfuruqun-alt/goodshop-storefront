@@ -4,11 +4,9 @@ The site is a static GitHub Pages app. Supabase provides its free-tier database 
 
 ## 1. Create the Supabase project
 
-1. Create a project at [supabase.com](https://supabase.com/) and wait for it to finish provisioning.
-2. In **SQL Editor**, run all of [`supabase/schema.sql`](supabase/schema.sql).
-3. In **Project Settings → API**, copy the **Project URL** and the **anon/public key**. Never use or publish the `service_role` or secret key.
-4. Edit [`supabase-config.js`](supabase-config.js) in this repository and replace the empty `url` and `anonKey` values. The anon key is designed to be public; row-level security in the SQL file protects seller data.
-5. Commit the config change to `main`; the Pages workflow will automatically redeploy.
+1. The site is connected to the Supabase project configured in [`supabase-config.js`](supabase-config.js). In its [SQL Editor](https://supabase.com/dashboard/project/gequrdtosrqliqftlfjv/sql/new), run all of [`supabase/schema.sql`](supabase/schema.sql) to create the tables, order functions, and row-level security policies.
+2. The project's URL and **publishable** key are already configured. This key is designed to be public; row-level security protects seller data. Never put a `service_role` or secret key in website code.
+3. If you later rotate the publishable key, update `anonKey` in `supabase-config.js` and commit that change to `main`; the Pages workflow redeploys automatically.
 
 ## 2. Create seller access
 

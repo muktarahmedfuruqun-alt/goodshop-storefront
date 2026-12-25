@@ -1,0 +1,653 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f7f4">
+  <link rel="icon" href="data:,">
+  <title>Goodshop — Your shop, all in one place</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #20241f;
+      --muted: #888d85;
+      --line: #eceee9;
+      --paper: #fff;
+      --canvas: #f7f7f4;
+      --green: #2f7048;
+      --green-dark: #245c39;
+      --green-soft: #edf5ee;
+      --orange: #e78350;
+      --radius: 16px;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--ink); background: var(--canvas); font-size: 14px; }
+    button, input, select, textarea { font: inherit; }
+    button { color: inherit; }
+    .shell { min-height: 100vh; display: grid; grid-template-columns: 248px minmax(0, 1fr); }
+    .sidebar { background: #fff; border-right: 1px solid var(--line); padding: 25px 16px 18px; display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; }
+    .brand { display: flex; gap: 10px; align-items: center; padding: 0 10px 29px; font-size: 20px; font-weight: 750; letter-spacing: -0.8px; }
+    .brand-mark { width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; color: white; background: var(--green); }
+    .brand-mark svg { width: 18px; height: 18px; }
+    .store-switch { display: flex; align-items: center; gap: 10px; padding: 10px; margin-bottom: 27px; border: 1px solid var(--line); border-radius: 12px; }
+    .store-avatar { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: #eaf0e5; font-size: 18px; }
+    .store-info { min-width: 0; flex: 1; }
+    .store-info strong { display: block; font-size: 12px; }
+    .store-info span { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; }
+    .nav-label { padding: 0 11px 9px; color: #a0a49e; font-weight: 700; font-size: 10px; letter-spacing: 1.15px; text-transform: uppercase; }
+    .nav { display: grid; gap: 4px; }
+    .nav-button { border: 0; background: none; width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 11px; border-radius: 10px; color: #666c64; text-align: left; cursor: pointer; transition: .15s ease; }
+    .nav-button:hover { color: var(--ink); background: #f6f7f4; }
+    .nav-button.active { color: var(--green-dark); background: var(--green-soft); font-weight: 650; }
+    .nav-button svg { width: 18px; height: 18px; flex: 0 0 auto; }
+    .nav-count { margin-left: auto; border-radius: 999px; background: #f0f1ee; padding: 2px 7px; color: #6d726b; font-size: 11px; }
+    .sidebar-bottom { margin-top: auto; }
+    .help-box { margin: 18px 4px 13px; padding: 15px; border-radius: 13px; background: #f7f7f4; }
+    .help-box strong { font-size: 12px; }
+    .help-box p { color: #777d74; font-size: 11px; line-height: 1.55; margin: 6px 0 11px; }
+    .text-button { padding: 0; border: 0; color: var(--green); background: none; font-size: 11px; font-weight: 700; cursor: pointer; }
+    .profile { display: flex; gap: 10px; align-items: center; padding: 13px 9px 0; border-top: 1px solid var(--line); }
+    .profile-pic { width: 34px; height: 34px; display: grid; place-items: center; background: #f4e3d8; border-radius: 50%; font-weight: 700; color: #855b44; }
+    .profile strong { display: block; font-size: 12px; }
+    .profile span { color: var(--muted); font-size: 11px; }
+    .main { min-width: 0; max-width: 1600px; width: 100%; margin: 0 auto; padding: 0 38px 44px; }
+    .topbar { min-height: 75px; display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--line); }
+    .breadcrumbs { color: #a0a49d; font-size: 12px; }
+    .breadcrumbs strong { color: #424740; font-weight: 600; }
+    .top-actions { display: flex; align-items: center; gap: 11px; }
+    .global-search { position: relative; }
+    .global-search svg { position: absolute; top: 10px; left: 11px; width: 16px; height: 16px; color: #92978f; }
+    .global-search input { width: 190px; height: 37px; border: 1px solid var(--line); border-radius: 9px; padding: 0 10px 0 34px; outline: none; background: #fff; font-size: 12px; }
+    .global-search input:focus, input:focus, select:focus, textarea:focus { border-color: #8dae93; box-shadow: 0 0 0 3px #edf5ee; }
+    .icon-button { position: relative; width: 37px; height: 37px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 10px; background: white; cursor: pointer; }
+    .icon-button svg { width: 17px; height: 17px; }
+    .notification-dot { position: absolute; top: 8px; right: 8px; width: 7px; height: 7px; border: 1.5px solid white; border-radius: 50%; background: var(--orange); }
+    .page { padding-top: 31px; }
+    .page-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; margin-bottom: 24px; }
+    .eyebrow { color: var(--muted); font-size: 12px; margin: 0 0 7px; }
+    h1 { margin: 0; font-size: clamp(24px, 3vw, 29px); line-height: 1.2; letter-spacing: -1.05px; }
+    .subtitle { color: #82877f; margin: 7px 0 0; font-size: 13px; }
+    .button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 38px; padding: 0 14px; border: 1px solid transparent; border-radius: 9px; background: var(--green); color: #fff; font-size: 12px; font-weight: 650; cursor: pointer; transition: background .15s, transform .15s; white-space: nowrap; }
+    .button:hover { background: var(--green-dark); }
+    .button:active { transform: translateY(1px); }
+    .button svg { width: 15px; height: 15px; }
+    .button.secondary { background: white; border-color: var(--line); color: #555b53; }
+    .button.secondary:hover { background: #f8f9f6; }
+    .button.ghost { background: var(--green-soft); color: var(--green-dark); }
+    .button.danger { background: #fff4f1; color: #a64c38; }
+    .button.small { min-height: 32px; padding: 0 10px; font-size: 11px; }
+    .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
+    .stat-card, .panel { border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); }
+    .stat-card { padding: 17px 18px; }
+    .stat-top { display: flex; justify-content: space-between; align-items: center; color: #777d74; font-size: 12px; }
+    .stat-icon { width: 31px; height: 31px; display: grid; place-items: center; border-radius: 9px; color: var(--green); background: #f1f5ee; }
+    .stat-icon svg { width: 16px; height: 16px; }
+    .stat-value { margin: 11px 0 5px; font-size: 24px; font-weight: 720; letter-spacing: -.8px; }
+    .stat-foot { color: #93988f; font-size: 11px; }
+    .stat-foot .up { color: var(--green); font-weight: 650; }
+    .dashboard-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(275px, .9fr); gap: 16px; align-items: start; }
+    .panel { padding: 19px; min-width: 0; }
+    .panel-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+    .panel-heading h2 { font-size: 14px; margin: 0; letter-spacing: -.2px; }
+    .panel-heading p { color: var(--muted); font-size: 11px; margin: 5px 0 0; }
+    .select-plain { border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; background: #fff; color: #656b63; font-size: 11px; }
+    .chart-wrap { height: 190px; position: relative; }
+    .chart-wrap svg { width: 100%; height: 100%; overflow: visible; }
+    .chart-grid { stroke: #eff0ec; stroke-width: 1; }
+    .chart-fill { fill: url(#chartFill); }
+    .chart-line { fill: none; stroke: #4c855e; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+    .chart-label { fill: #a0a49d; font-size: 10px; }
+    .chart-legend { display: flex; justify-content: space-between; margin: 3px 4px 0; color: #a0a49d; font-size: 10px; }
+    .chart-legend span:first-child { color: #50574e; font-weight: 650; }
+    .orders-list { display: grid; }
+    .order-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: center; padding: 12px 0; border-top: 1px solid #f0f1ed; }
+    .order-row:first-child { border-top: 0; padding-top: 0; }
+    .order-customer { font-size: 12px; font-weight: 650; }
+    .order-meta { color: #969b92; font-size: 10px; margin-top: 4px; }
+    .order-total { font-size: 12px; font-weight: 650; text-align: right; }
+    .badge { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; padding: 4px 8px; background: #f2f3f0; color: #72776f; font-size: 10px; font-weight: 600; white-space: nowrap; }
+    .badge::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+    .badge.pending { color: #a36c25; background: #fbf4e9; }
+    .badge.shipped { color: #5270a2; background: #edf2fb; }
+    .badge.completed { color: #3e8150; background: #edf6ee; }
+    .badge.cancelled { color: #a85b4b; background: #fbefec; }
+    .below-grid { margin-top: 16px; }
+    .product-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    .mini-product { min-width: 0; }
+    .mini-art { height: 99px; display: grid; place-items: center; border-radius: 11px; font-size: 36px; overflow: hidden; }
+    .mini-product strong { display: block; overflow: hidden; margin-top: 9px; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+    .mini-product span { color: var(--muted); font-size: 10px; }
+    .table-wrap { width: 100%; overflow: auto; }
+    table { width: 100%; border-collapse: collapse; text-align: left; white-space: nowrap; }
+    th { padding: 11px 12px; border-bottom: 1px solid var(--line); color: #93988f; font-size: 10px; font-weight: 600; }
+    td { padding: 13px 12px; border-bottom: 1px solid #f0f1ed; font-size: 11px; }
+    tr:last-child td { border-bottom: 0; }
+    .table-primary { font-weight: 650; font-size: 11px; }
+    .table-sub { color: #969b92; font-size: 10px; margin-top: 4px; }
+    .table-actions { text-align: right; }
+    .product-table-title { display: flex; align-items: center; gap: 10px; }
+    .product-thumb { width: 39px; height: 39px; display: grid; place-items: center; border-radius: 9px; font-size: 21px; overflow: hidden; }
+    .product-thumb img, .store-product-img img { width: 100%; height: 100%; object-fit: cover; }
+    .tool-row { display: flex; align-items: center; gap: 9px; margin-bottom: 14px; }
+    .filter-input { min-width: 170px; height: 36px; padding: 0 11px; border: 1px solid var(--line); border-radius: 8px; outline: 0; font-size: 11px; }
+    .filter-select { height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: white; color: #5e645b; font-size: 11px; }
+    .tool-spacer { flex: 1; }
+    .messages-layout { display: grid; grid-template-columns: minmax(200px, .75fr) minmax(0, 1.55fr); min-height: 495px; overflow: hidden; }
+    .conversation-list { border-right: 1px solid var(--line); margin: -19px 0 -19px -19px; padding: 11px; }
+    .conversation { width: 100%; display: flex; gap: 10px; padding: 12px 9px; border: 0; border-radius: 10px; background: transparent; text-align: left; cursor: pointer; }
+    .conversation:hover, .conversation.selected { background: #f5f7f3; }
+    .customer-avatar { width: 34px; height: 34px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 50%; background: #f3e7d8; color: #88604a; font-size: 11px; font-weight: 700; }
+    .conversation-copy { min-width: 0; flex: 1; }
+    .conversation-top { display: flex; justify-content: space-between; gap: 4px; font-size: 11px; font-weight: 650; }
+    .conversation-time { color: #a0a49d; font-size: 9px; font-weight: 400; }
+    .conversation-preview { overflow: hidden; margin-top: 5px; color: #92978f; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+    .thread { display: flex; flex-direction: column; min-width: 0; margin: -19px -19px -19px 0; }
+    .thread-header { display: flex; align-items: center; gap: 10px; padding: 16px 18px; border-bottom: 1px solid var(--line); }
+    .thread-header strong { font-size: 12px; }
+    .thread-header span { display: block; margin-top: 3px; color: var(--muted); font-size: 10px; }
+    .thread-body { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 20px; overflow: auto; }
+    .message { max-width: 78%; padding: 10px 12px; border-radius: 12px; background: #f3f4f1; color: #4b5149; font-size: 11px; line-height: 1.55; }
+    .message.mine { align-self: flex-end; background: #edf5ee; color: #2c5438; }
+    .message small { display: block; margin-top: 5px; color: #9da198; font-size: 9px; }
+    .message-form { display: flex; gap: 9px; padding: 13px 16px; border-top: 1px solid var(--line); }
+    .message-form input { flex: 1; min-width: 0; height: 37px; padding: 0 11px; border: 1px solid var(--line); border-radius: 9px; outline: none; font-size: 11px; }
+    .customer-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px; }
+    .customer-card { padding: 17px; border: 1px solid var(--line); border-radius: 13px; background: white; }
+    .customer-card-top { display: flex; align-items: center; gap: 10px; }
+    .customer-card h3 { margin: 0; font-size: 12px; }
+    .customer-card p { margin: 4px 0 0; color: var(--muted); font-size: 10px; }
+    .customer-card-stats { display: flex; gap: 20px; padding: 15px 0; margin-top: 14px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .customer-card-stats strong { display: block; font-size: 12px; }
+    .customer-card-stats span { display: block; margin-top: 4px; color: var(--muted); font-size: 9px; }
+    .customer-card-footer { display: flex; align-items: center; justify-content: space-between; padding-top: 12px; }
+    .store-preview-head { padding: 30px 28px; border-radius: 14px 14px 0 0; background: #e9eee4; text-align: center; }
+    .store-preview-head .store-avatar { margin: 0 auto 11px; }
+    .store-preview-head h2 { margin: 0; font-family: Georgia, serif; font-size: 28px; font-weight: 500; letter-spacing: -.7px; }
+    .store-preview-head p { color: #737c70; margin: 7px 0 0; font-size: 11px; }
+    .store-toolbar { display: flex; align-items: center; gap: 9px; padding: 15px 0; }
+    .store-products { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+    .store-card { overflow: hidden; border: 1px solid var(--line); border-radius: 13px; background: white; }
+    .store-product-img { position: relative; height: 145px; display: grid; place-items: center; overflow: hidden; font-size: 52px; }
+    .store-product-img img { position: absolute; inset: 0; }
+    .store-product-copy { padding: 12px; }
+    .store-product-category { color: #92978f; font-size: 9px; text-transform: uppercase; letter-spacing: .7px; }
+    .store-product-copy h3 { margin: 5px 0 7px; font-size: 12px; }
+    .store-product-price { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 700; }
+    .cart-bar { position: sticky; bottom: 12px; display: flex; justify-content: center; margin-top: 22px; pointer-events: none; }
+    .cart-button { pointer-events: auto; box-shadow: 0 5px 24px #1e372c24; }
+    .empty-state { padding: 42px 18px; color: #898f86; text-align: center; font-size: 12px; }
+    .empty-state strong { display: block; margin-bottom: 6px; color: #424740; font-size: 13px; }
+    .modal-backdrop { position: fixed; z-index: 20; inset: 0; display: grid; place-items: center; padding: 18px; background: #1d27208a; }
+    .modal { width: min(475px, 100%); max-height: min(90vh, 760px); overflow: auto; border-radius: 16px; background: white; box-shadow: 0 20px 70px #0002; }
+    .modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 20px 22px 15px; border-bottom: 1px solid var(--line); }
+    .modal-head h2 { margin: 0; font-size: 17px; letter-spacing: -.4px; }
+    .modal-head p { margin: 5px 0 0; color: var(--muted); font-size: 11px; }
+    .modal-close { border: 0; background: none; color: #858b82; font-size: 22px; cursor: pointer; line-height: 1; }
+    .modal-body { display: grid; gap: 13px; padding: 18px 22px 22px; }
+    .field { display: grid; gap: 6px; }
+    .field label { color: #5f655d; font-size: 11px; font-weight: 650; }
+    .field input, .field select, .field textarea { width: 100%; min-height: 38px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; outline: none; font-size: 12px; }
+    .field textarea { min-height: 68px; resize: vertical; }
+    .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; }
+    .modal-footer { display: flex; justify-content: flex-end; gap: 9px; padding-top: 4px; }
+    .cart-items { display: grid; gap: 10px; }
+    .cart-item { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 9px; font-size: 11px; }
+    .cart-item small { color: var(--muted); }
+    .qty-control { display: inline-flex; align-items: center; gap: 7px; }
+    .qty-control button { width: 22px; height: 22px; border: 1px solid var(--line); border-radius: 6px; background: white; cursor: pointer; }
+    .cart-total { display: flex; justify-content: space-between; padding-top: 13px; border-top: 1px solid var(--line); font-size: 13px; font-weight: 700; }
+    .toast { position: fixed; z-index: 30; right: 24px; bottom: 24px; max-width: min(360px, calc(100vw - 32px)); padding: 12px 16px; border-radius: 10px; background: #28382d; color: white; box-shadow: 0 5px 22px #0002; font-size: 12px; animation: toast-in .18s ease-out; }
+    @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    .mobile-brand { display: none; }
+    @media (max-width: 1040px) {
+      .shell { grid-template-columns: 215px minmax(0, 1fr); }
+      .main { padding-right: 23px; padding-left: 23px; }
+      .store-products { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .product-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 790px) {
+      .shell { display: block; padding-bottom: 67px; }
+      .sidebar { position: fixed; z-index: 10; inset: auto 0 0; width: 100%; height: 62px; flex-direction: row; padding: 6px 9px; border-top: 1px solid var(--line); border-right: 0; }
+      .brand, .store-switch, .nav-label, .sidebar-bottom { display: none; }
+      .nav { width: 100%; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; }
+      .nav-button { justify-content: center; flex-direction: column; gap: 3px; padding: 5px 2px; font-size: 9px; }
+      .nav-button svg { width: 18px; height: 18px; }
+      .nav-count { position: absolute; margin: -23px 0 0 19px; padding: 1px 5px; font-size: 9px; }
+      .main { padding: 0 17px 25px; }
+      .topbar { min-height: 62px; }
+      .dashboard-grid { grid-template-columns: 1fr; }
+      .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+      .stat-card { padding: 13px; }
+      .stat-value { font-size: 21px; }
+      .customer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 540px) {
+      .main { padding-right: 13px; padding-left: 13px; }
+      .topbar { min-height: 57px; }
+      .global-search input { width: min(39vw, 160px); }
+      .top-actions { gap: 6px; }
+      .page { padding-top: 22px; }
+      .page-heading { align-items: flex-start; margin-bottom: 17px; }
+      .page-heading .button { align-self: center; }
+      .subtitle { font-size: 11px; }
+      .stat-card { padding: 12px; }
+      .stat-top { font-size: 10px; }
+      .stat-icon { width: 27px; height: 27px; }
+      .panel { padding: 15px; }
+      .messages-layout { grid-template-columns: 88px minmax(0, 1fr); }
+      .conversation-list { margin: -15px 0 -15px -15px; padding: 8px 4px; }
+      .conversation { justify-content: center; padding: 9px 4px; }
+      .conversation .customer-avatar { width: 32px; height: 32px; }
+      .conversation-copy { display: none; }
+      .thread { margin: -15px -15px -15px 0; }
+      .thread-header { padding: 13px 10px; }
+      .thread-body { padding: 13px 9px; }
+      .message { max-width: 92%; }
+      .message-form { padding: 10px 8px; }
+      .message-form .button { padding: 0 9px; }
+      .customer-grid { grid-template-columns: 1fr; }
+      .store-products { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+      .store-preview-head { padding: 23px 14px; }
+      .store-product-img { height: 115px; }
+      .store-toolbar { flex-wrap: wrap; }
+      .store-toolbar .filter-input { flex: 1; }
+      .tool-row { flex-wrap: wrap; }
+      .tool-spacer { flex-basis: 100%; height: 0; }
+      .product-table-title { gap: 6px; }
+      td, th { padding-right: 8px; padding-left: 8px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script>
+    (() => {
+      const STORAGE_KEY = "goodshop-demo-v1";
+      const art = ["#f3e8de", "#e7eee6", "#f2eadc", "#eae8f1", "#efe9e1", "#e6ede8"];
+      const icons = {
+        leaf: '<path d="M20 4c-8 0-14 4-14 11a5 5 0 0 0 5 5c7 0 11-6 9-16Z"/><path d="M4 21c2-5 5-8 10-11"/>',
+        grid: '<rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/>',
+        box: '<path d="m3 7 9-4 9 4v10l-9 4-9-4z"/><path d="m3 7 9 4 9-4M12 11v10M7.5 5l9 4"/>',
+        bag: '<path d="M5 8h14l1 13H4L5 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
+        chat: '<path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z"/>',
+        users: '<path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M20 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>',
+        shop: '<path d="M3 9 5 3h14l2 6"/><path d="M4 9v12h16V9M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/><path d="M9 21v-7h6v7"/>',
+        search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+        bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/>',
+        plus: '<path d="M12 5v14M5 12h14"/>',
+        trend: '<path d="m3 17 6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+        wallet: '<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 9h18M16 14h2"/>',
+        percent: '<path d="M19 5 5 19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/>',
+        arrow: '<path d="M5 12h14m-7-7 7 7-7 7"/>',
+        cart: '<circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/>',
+        mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>'
+      };
+      const icon = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name] || icons.grid}</svg>`;
+      const makeId = (prefix) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const seed = {
+        products: [
+          { id: "p1", name: "Sunday Ceramic Mug", category: "Home & Living", price: 28, stock: 18, emoji: "🏺", image: "", description: "Hand-thrown stoneware, made for slow mornings." },
+          { id: "p2", name: "Everyday Linen Tote", category: "Accessories", price: 34, stock: 24, emoji: "👜", image: "", description: "A roomy, lightweight tote in natural linen." },
+          { id: "p3", name: "Wildflower Candle", category: "Home & Living", price: 22, stock: 11, emoji: "🕯️", image: "", description: "A little field of flowers, in a soy wax candle." },
+          { id: "p4", name: "Botanical Soap Set", category: "Bath & Body", price: 18, stock: 32, emoji: "🧼", image: "", description: "Three small-batch bars with botanical oils." }
+        ],
+        orders: [
+          { id: "GS-1042", customer: "Amelia Parker", email: "amelia.parker@example.com", items: [{ productId: "p1", name: "Sunday Ceramic Mug", quantity: 2, price: 28 }], total: 56, status: "Pending", date: new Date(Date.now() - 3 * 3600000).toISOString() },
+          { id: "GS-1041", customer: "Noah Williams", email: "noah.williams@example.com", items: [{ productId: "p2", name: "Everyday Linen Tote", quantity: 1, price: 34 }], total: 34, status: "Shipped", date: new Date(Date.now() - 26 * 3600000).toISOString() },
+          { id: "GS-1040", customer: "Sofia Chen", email: "sofia.chen@example.com", items: [{ productId: "p4", name: "Botanical Soap Set", quantity: 2, price: 18 }], total: 36, status: "Completed", date: new Date(Date.now() - 51 * 3600000).toISOString() },
+          { id: "GS-1039", customer: "Leo Martin", email: "leo.martin@example.com", items: [{ productId: "p3", name: "Wildflower Candle", quantity: 1, price: 22 }], total: 22, status: "Completed", date: new Date(Date.now() - 74 * 3600000).toISOString() }
+        ],
+        conversations: [
+          { id: "c1", name: "Amelia Parker", email: "amelia.parker@example.com", avatar: "AP", messages: [{ text: "Hi! I just placed an order for two mugs. Could I get them gift wrapped?", from: "them", time: "10:42 AM" }, { text: "Absolutely! I’d be happy to wrap them up for you. 🌿", from: "me", time: "10:51 AM" }, { text: "Thank you so much! That would be lovely.", from: "them", time: "11:03 AM" }] },
+          { id: "c2", name: "Noah Williams", email: "noah.williams@example.com", avatar: "NW", messages: [{ text: "Just got my tote, and I love it. Thanks!", from: "them", time: "Yesterday" }] },
+          { id: "c3", name: "Sofia Chen", email: "sofia.chen@example.com", avatar: "SC", messages: [{ text: "Do you have more botanical soap coming soon?", from: "them", time: "Mon" }] }
+        ],
+        cart: []
+      };
+      let state;
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        state = saved ? { ...seed, ...JSON.parse(saved) } : structuredClone(seed);
+      } catch (error) {
+        console.warn("Could not load saved shop data; starting with the sample shop.", error);
+        state = structuredClone(seed);
+      }
+      let currentPage = "Dashboard";
+      let currentConversation = state.conversations[0]?.id || "";
+      let orderFilter = "All";
+      let productFilter = "";
+      let storeFilter = "";
+      let toastTimer;
+      const root = document.getElementById("app");
+      const money = (value) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 }).format(Number(value) || 0);
+      const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
+      const safeImage = (value) => {
+        try {
+          const url = new URL(value, window.location.href);
+          return ["http:", "https:"].includes(url.protocol) ? url.href : "";
+        } catch { return ""; }
+      };
+      const formatDate = (value) => new Date(value).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+      const initials = (name) => name.split(/\s+/).slice(0, 2).map((part) => part[0] || "").join("").toUpperCase();
+      function save() {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+        catch (error) { console.error("Shop data could not be saved in this browser.", error); notify("Couldn't save changes in this browser."); }
+      }
+      function notify(message) {
+        document.querySelector(".toast")?.remove();
+        const el = document.createElement("div");
+        el.className = "toast";
+        el.textContent = message;
+        document.body.append(el);
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.remove(), 2800);
+      }
+      function statusBadge(status) {
+        return `<span class="badge ${escapeHtml(status.toLowerCase())}">${escapeHtml(status)}</span>`;
+      }
+      function productArt(product, className = "mini-art") {
+        const image = safeImage(product.image);
+        const bg = art[Math.abs((product.name || "").length) % art.length];
+        return `<div class="${className}" style="background:${bg}">${image ? `<img src="${escapeHtml(image)}" alt="${escapeHtml(product.name)}">` : escapeHtml(product.emoji || "📦")}</div>`;
+      }
+      function headerTitle() {
+        return currentPage === "Dashboard" ? "Dashboard" : currentPage;
+      }
+      function navItem(page, name, label, count = "") {
+        return `<button class="nav-button ${currentPage === page ? "active" : ""}" data-page="${page}">${icon(name)}<span>${page}</span>${count ? `<span class="nav-count">${count}</span>` : ""}</button>`;
+      }
+      function layout() {
+        root.innerHTML = `
+          <div class="shell">
+            <aside class="sidebar">
+              <div class="brand"><span class="brand-mark">${icon("leaf")}</span> goodshop</div>
+              <div class="store-switch"><div class="store-avatar">🌿</div><div class="store-info"><strong>Morrow &amp; Moss</strong><span>Your online shop</span></div><span style="color:#9ba096">⌄</span></div>
+              <div class="nav-label">Workspace</div>
+              <nav class="nav">
+                ${navItem("Dashboard", "grid")}
+                ${navItem("Orders", "bag", "Orders", state.orders.filter((order) => order.status === "Pending").length)}
+                ${navItem("Products", "box", "Products")}
+                ${navItem("Messages", "chat", "Messages", state.conversations.length)}
+                ${navItem("Customers", "users", "Customers")}
+                ${navItem("My Store", "shop", "My Store")}
+              </nav>
+              <div class="sidebar-bottom">
+                <div class="help-box"><strong>A little help?</strong><p>Questions about your shop? We’re always happy to help.</p><button class="text-button" data-help>Visit help center →</button></div>
+                <div class="profile"><div class="profile-pic">JM</div><div><strong>Jamie Morgan</strong><span>Shop owner</span></div></div>
+              </div>
+            </aside>
+            <main class="main">
+              <header class="topbar">
+                <div class="breadcrumbs">Morrow &amp; Moss <span style="padding:0 7px;color:#c0c3bc">/</span> <strong>${escapeHtml(headerTitle())}</strong></div>
+                <div class="top-actions">
+                  <label class="global-search">${icon("search")}<input id="global-search" type="search" placeholder="Search anything..." aria-label="Search products or orders"></label>
+                  <button class="icon-button" title="Notifications" data-notifications>${icon("bell")}<span class="notification-dot"></span></button>
+                </div>
+              </header>
+              <section class="page">${renderPage()}</section>
+            </main>
+          </div>`;
+      }
+      function stat(label, value, note, iconName) {
+        return `<div class="stat-card"><div class="stat-top"><span>${label}</span><span class="stat-icon">${icon(iconName)}</span></div><div class="stat-value">${value}</div><div class="stat-foot">${note}</div></div>`;
+      }
+      function recentOrderRow(order) {
+        return `<div class="order-row"><div><div class="order-customer">${escapeHtml(order.customer)}</div><div class="order-meta">#${escapeHtml(order.id)} · ${formatDate(order.date)}</div></div><div class="order-total">${money(order.total)}<div style="margin-top:5px">${statusBadge(order.status)}</div></div></div>`;
+      }
+      function dashboard() {
+        const revenue = state.orders.filter((o) => o.status !== "Cancelled").reduce((sum, o) => sum + o.total, 0);
+        const pending = state.orders.filter((o) => o.status === "Pending").length;
+        return `
+          <div class="page-heading"><div><p class="eyebrow">${new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</p><h1>Good morning, Jamie 👋</h1><p class="subtitle">Here’s what’s happening with your shop today.</p></div><button class="button" data-open-product>${icon("plus")} Add a product</button></div>
+          <div class="stats">
+            ${stat("Total sales", money(revenue), '<span class="up">↗ 12.8%</span> <span>vs. last month</span>', "wallet")}
+            ${stat("Orders", String(state.orders.length), `<span class="up">↗ ${pending} new</span> <span>need a little love</span>`, "bag")}
+            ${stat("Products", String(state.products.length), `<span>${state.products.reduce((sum, p) => sum + Number(p.stock), 0)} items in stock</span>`, "box")}
+            ${stat("Customers", String(customerList().length), '<span class="up">↗ 8 new</span> <span>this month</span>', "users")}
+          </div>
+          <div class="dashboard-grid">
+            <section class="panel">
+              <div class="panel-heading"><div><h2>Sales overview</h2><p>A little growth looks good on you.</p></div><select class="select-plain" aria-label="Sales period"><option>Last 7 days</option><option>Last 30 days</option></select></div>
+              <div class="chart-wrap"><svg viewBox="0 0 650 190" preserveAspectRatio="none" role="img" aria-label="Sales trend chart"><defs><linearGradient id="chartFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#6b9b70" stop-opacity=".2"/><stop offset="100%" stop-color="#6b9b70" stop-opacity="0"/></linearGradient></defs><line class="chart-grid" x1="42" y1="23" x2="642" y2="23"/><line class="chart-grid" x1="42" y1="68" x2="642" y2="68"/><line class="chart-grid" x1="42" y1="113" x2="642" y2="113"/><line class="chart-grid" x1="42" y1="158" x2="642" y2="158"/><text class="chart-label" x="0" y="27">$600</text><text class="chart-label" x="0" y="72">$400</text><text class="chart-label" x="0" y="117">$200</text><text class="chart-label" x="12" y="162">$0</text><path class="chart-fill" d="M42 141 C82 132 88 126 127 130 S173 111 213 117 S257 121 298 99 S343 108 384 83 S430 91 470 66 S518 79 556 52 S603 57 642 27 V158 H42Z"/><path class="chart-line" d="M42 141 C82 132 88 126 127 130 S173 111 213 117 S257 121 298 99 S343 108 384 83 S430 91 470 66 S518 79 556 52 S603 57 642 27"/><circle cx="642" cy="27" r="4" fill="#4c855e"/></svg></div>
+              <div class="chart-legend"><span>Sales <span style="color:#92978f;font-weight:400">· this week</span></span><span>Mon　　 Tue　　 Wed　　 Thu　　 Fri　　 Sat　　 Sun</span></div>
+            </section>
+            <section class="panel"><div class="panel-heading"><div><h2>Recent orders</h2><p>Your latest little wins.</p></div><button class="text-button" data-page="Orders">View all →</button></div><div class="orders-list">${state.orders.length ? state.orders.slice(0, 4).map(recentOrderRow).join("") : '<div class="empty-state">No orders just yet. Your first one is on its way!</div>'}</div></section>
+          </div>
+          <section class="panel below-grid"><div class="panel-heading"><div><h2>Popular this week</h2><p>A few customer favorites.</p></div><button class="text-button" data-page="Products">All products →</button></div><div class="product-strip">${state.products.slice(0, 4).map((product) => `<div class="mini-product">${productArt(product)}<strong>${escapeHtml(product.name)}</strong><span>${money(product.price)} · ${product.stock} in stock</span></div>`).join("") || '<div class="empty-state">Add your first product to see it here.</div>'}</div></section>`;
+      }
+      function productRows() {
+        const matching = state.products.filter((p) => `${p.name} ${p.category}`.toLowerCase().includes(productFilter.toLowerCase()));
+        return matching.length ? matching.map((p) => `<tr><td><div class="product-table-title"><div class="product-thumb" style="background:${art[p.name.length % art.length]}">${safeImage(p.image) ? `<img src="${escapeHtml(safeImage(p.image))}" alt="">` : escapeHtml(p.emoji || "📦")}</div><div><div class="table-primary">${escapeHtml(p.name)}</div><div class="table-sub">${escapeHtml(p.category)}</div></div></div></td><td>${money(p.price)}</td><td>${p.stock <= 5 ? `<span style="color:#b06c32">${p.stock} · Low stock</span>` : `${p.stock} in stock`}</td><td>${p.stock > 0 ? '<span class="badge completed">Active</span>' : '<span class="badge pending">Sold out</span>'}</td><td class="table-actions"><button class="button secondary small" data-edit-product="${escapeHtml(p.id)}">Edit</button></td></tr>`).join("") : `<tr><td colspan="5"><div class="empty-state"><strong>No products found</strong>Try a different search or add your first product.</div></td></tr>`;
+      }
+      function productsPage() {
+        return `<div class="page-heading"><div><p class="eyebrow">Your catalog</p><h1>Products</h1><p class="subtitle">Make something lovely? Let the world see it.</p></div><button class="button" data-open-product>${icon("plus")} Add a product</button></div><section class="panel"><div class="tool-row"><input class="filter-input" id="product-filter" type="search" placeholder="Search your products..." value="${escapeHtml(productFilter)}" aria-label="Search products"><span class="tool-spacer"></span><span style="color:#92978f;font-size:11px">${state.products.length} products</span></div><div class="table-wrap"><table><thead><tr><th>PRODUCT</th><th>PRICE</th><th>INVENTORY</th><th>STATUS</th><th></th></tr></thead><tbody>${productRows()}</tbody></table></div></section>`;
+      }
+      function orderRows() {
+        const orders = state.orders.filter((o) => orderFilter === "All" || o.status === orderFilter);
+        return orders.length ? orders.map((o) => `<tr><td><div class="table-primary">#${escapeHtml(o.id)}</div><div class="table-sub">${formatDate(o.date)}</div></td><td><div class="table-primary">${escapeHtml(o.customer)}</div><div class="table-sub">${escapeHtml(o.email)}</div></td><td>${o.items.reduce((sum, item) => sum + item.quantity, 0)} items</td><td><span class="table-primary">${money(o.total)}</span></td><td>${statusBadge(o.status)}</td><td class="table-actions"><select class="filter-select" data-order-status="${escapeHtml(o.id)}" aria-label="Update status for order ${escapeHtml(o.id)}"><option ${o.status === "Pending" ? "selected" : ""}>Pending</option><option ${o.status === "Shipped" ? "selected" : ""}>Shipped</option><option ${o.status === "Completed" ? "selected" : ""}>Completed</option><option ${o.status === "Cancelled" ? "selected" : ""}>Cancelled</option></select></td></tr>`).join("") : `<tr><td colspan="6"><div class="empty-state"><strong>Nothing here yet</strong>Orders will appear here when a customer checks out.</div></td></tr>`;
+      }
+      function ordersPage() {
+        return `<div class="page-heading"><div><p class="eyebrow">The happy mail</p><h1>Orders</h1><p class="subtitle">Keep every order moving along.</p></div></div><section class="panel"><div class="tool-row"><select class="filter-select" id="order-filter" aria-label="Filter orders">${["All", "Pending", "Shipped", "Completed", "Cancelled"].map((item) => `<option ${orderFilter === item ? "selected" : ""}>${item}</option>`).join("")}</select><span style="color:#92978f;font-size:11px">${state.orders.length} orders total</span></div><div class="table-wrap"><table><thead><tr><th>ORDER</th><th>CUSTOMER</th><th>ITEMS</th><th>TOTAL</th><th>STATUS</th><th>UPDATE STATUS</th></tr></thead><tbody>${orderRows()}</tbody></table></div></section>`;
+      }
+      function conversationList() {
+        return state.conversations.map((c) => {
+          const last = c.messages[c.messages.length - 1];
+          return `<button class="conversation ${c.id === currentConversation ? "selected" : ""}" data-conversation="${escapeHtml(c.id)}"><span class="customer-avatar">${escapeHtml(c.avatar || initials(c.name))}</span><span class="conversation-copy"><span class="conversation-top"><span>${escapeHtml(c.name)}</span><span class="conversation-time">${escapeHtml(last?.time || "")}</span></span><span class="conversation-preview">${escapeHtml(last?.text || "Start a conversation")}</span></span></button>`;
+        }).join("") || '<div class="empty-state">No messages yet.</div>';
+      }
+      function currentThread() {
+        return state.conversations.find((c) => c.id === currentConversation) || state.conversations[0];
+      }
+      function threadContent() {
+        const conversation = currentThread();
+        if (!conversation) return '<div class="empty-state">Choose a customer to get started.</div>';
+        return `<div class="thread-header"><div class="customer-avatar">${escapeHtml(conversation.avatar || initials(conversation.name))}</div><div><strong>${escapeHtml(conversation.name)}</strong><span>${escapeHtml(conversation.email)}</span></div></div><div class="thread-body">${conversation.messages.map((message) => `<div class="message ${message.from === "me" ? "mine" : ""}">${escapeHtml(message.text)}<small>${escapeHtml(message.time)}</small></div>`).join("")}</div><form class="message-form" id="message-form"><input name="message" placeholder="Write a kind reply..." aria-label="Message" required autocomplete="off"><button class="button small" type="submit">Send ${icon("arrow")}</button></form>`;
+      }
+      function messagesPage() {
+        return `<div class="page-heading"><div><p class="eyebrow">The personal touch</p><h1>Messages</h1><p class="subtitle">A little note can make someone's day.</p></div></div><section class="panel messages-layout"><div class="conversation-list">${conversationList()}</div><div class="thread">${threadContent()}</div></section>`;
+      }
+      function customerList() {
+        const byEmail = new Map();
+        state.orders.forEach((order) => {
+          const key = order.email.toLowerCase();
+          const entry = byEmail.get(key) || { name: order.customer, email: order.email, orders: 0, spent: 0, last: order.date };
+          entry.orders += 1;
+          if (order.status !== "Cancelled") entry.spent += order.total;
+          if (new Date(order.date) > new Date(entry.last)) entry.last = order.date;
+          byEmail.set(key, entry);
+        });
+        state.conversations.forEach((conversation) => {
+          const key = conversation.email.toLowerCase();
+          if (!byEmail.has(key)) byEmail.set(key, { name: conversation.name, email: conversation.email, orders: 0, spent: 0, last: "" });
+        });
+        return [...byEmail.values()].sort((a, b) => b.orders - a.orders || a.name.localeCompare(b.name));
+      }
+      function customerCards() {
+        const customers = customerList();
+        return customers.length ? customers.map((customer) => `<article class="customer-card"><div class="customer-card-top"><div class="customer-avatar">${escapeHtml(initials(customer.name))}</div><div><h3>${escapeHtml(customer.name)}</h3><p>${escapeHtml(customer.email)}</p></div></div><div class="customer-card-stats"><div><strong>${customer.orders}</strong><span>ORDERS</span></div><div><strong>${money(customer.spent)}</strong><span>TOTAL SPENT</span></div></div><div class="customer-card-footer"><span class="table-sub">${customer.last ? `Last order ${formatDate(customer.last)}` : "New customer"}</span><button class="text-button" data-message-customer="${escapeHtml(customer.email)}">Message →</button></div></article>`).join("") : '<div class="empty-state">Your customers will be right here.</div>';
+      }
+      function customersPage() {
+        return `<div class="page-heading"><div><p class="eyebrow">People who make it possible</p><h1>Customers</h1><p class="subtitle">Get to know the folks who love what you make.</p></div><span style="color:#92978f;font-size:11px">${customerList().length} lovely customers</span></div><div class="customer-grid">${customerCards()}</div>`;
+      }
+      function storefront() {
+        const products = state.products.filter((p) => `${p.name} ${p.category}`.toLowerCase().includes(storeFilter.toLowerCase()));
+        return `<div class="page-heading"><div><p class="eyebrow">What your customers see</p><h1>Your storefront</h1><p class="subtitle">Looking good! This is your shop window.</p></div><span class="badge completed">Your store is open</span></div><section class="panel" style="padding:0;overflow:hidden"><div class="store-preview-head"><div class="store-avatar">🌿</div><h2>Morrow &amp; Moss</h2><p>Thoughtful little things, made with love.</p></div><div style="padding:0 18px 18px"><div class="store-toolbar"><span style="font-family:Georgia,serif;font-size:17px">The collection</span><span class="tool-spacer"></span><input id="store-filter" class="filter-input" type="search" placeholder="Find something lovely..." value="${escapeHtml(storeFilter)}" aria-label="Search shop products"><button class="button secondary small" data-cart>${icon("cart")} Cart${state.cart.reduce((n, item) => n + item.quantity, 0) ? ` (${state.cart.reduce((n, item) => n + item.quantity, 0)})` : ""}</button></div><div class="store-products">${products.map((p) => `<article class="store-card">${productArt(p, "store-product-img")}<div class="store-product-copy"><span class="store-product-category">${escapeHtml(p.category)}</span><h3>${escapeHtml(p.name)}</h3><div class="store-product-price">${money(p.price)}<button class="button ghost small" data-add-cart="${escapeHtml(p.id)}" ${p.stock < 1 ? "disabled" : ""}>${p.stock < 1 ? "Sold out" : "Add to cart"}</button></div></div></article>`).join("") || '<div class="empty-state">No products match that search.</div>'}</div></div></section><div class="cart-bar"><button class="button cart-button" data-cart>${icon("cart")} View your cart · ${money(cartTotal())}</button></div>`;
+      }
+      function renderPage() {
+        switch (currentPage) {
+          case "Orders": return ordersPage();
+          case "Products": return productsPage();
+          case "Messages": return messagesPage();
+          case "Customers": return customersPage();
+          case "My Store": return storefront();
+          default: return dashboard();
+        }
+      }
+      function render() { layout(); }
+      function cartTotal() {
+        return state.cart.reduce((total, item) => {
+          const product = state.products.find((p) => p.id === item.productId);
+          return total + (product ? product.price * item.quantity : 0);
+        }, 0);
+      }
+      function showModal(title, description, body) {
+        document.querySelector(".modal-backdrop")?.remove();
+        const backdrop = document.createElement("div");
+        backdrop.className = "modal-backdrop";
+        backdrop.innerHTML = `<section class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><header class="modal-head"><div><h2 id="modal-title">${title}</h2><p>${description}</p></div><button class="modal-close" data-close-modal aria-label="Close">×</button></header>${body}</section>`;
+        backdrop.addEventListener("click", (event) => {
+          if (event.target === backdrop || event.target.closest("[data-close-modal]")) backdrop.remove();
+        });
+        document.body.append(backdrop);
+        backdrop.querySelector("input,button")?.focus();
+      }
+      function productModal(product) {
+        const editing = Boolean(product);
+        showModal(editing ? "Edit your product" : "Add a product", editing ? "A little update to your shop." : "Share something lovely with your customers.", `<form id="product-form" class="modal-body"><input type="hidden" name="productId" value="${escapeHtml(product?.id || "")}"><div class="field"><label for="product-name">Product name</label><input id="product-name" name="name" placeholder="e.g. Sunday Ceramic Mug" value="${escapeHtml(product?.name || "")}" required maxlength="80"></div><div class="field"><label for="product-description">A short description</label><textarea id="product-description" name="description" placeholder="What makes it special?">${escapeHtml(product?.description || "")}</textarea></div><div class="field-row"><div class="field"><label for="product-price">Price (USD)</label><input id="product-price" name="price" type="number" min="0.01" step="0.01" placeholder="24.00" value="${product ? Number(product.price).toFixed(2) : ""}" required></div><div class="field"><label for="product-stock">Quantity in stock</label><input id="product-stock" name="stock" type="number" min="0" step="1" placeholder="10" value="${product ? Number(product.stock) : ""}" required></div></div><div class="field-row"><div class="field"><label for="product-category">Category</label><select id="product-category" name="category"><option ${product?.category === "Home & Living" ? "selected" : ""}>Home &amp; Living</option><option ${product?.category === "Accessories" ? "selected" : ""}>Accessories</option><option ${product?.category === "Bath & Body" ? "selected" : ""}>Bath &amp; Body</option><option ${product?.category === "Other" ? "selected" : ""}>Other</option></select></div><div class="field"><label for="product-emoji">Product icon</label><input id="product-emoji" name="emoji" value="${escapeHtml(product?.emoji || "📦")}" maxlength="8" placeholder="🧺"></div></div><div class="field"><label for="product-image">Product photo URL <span style="font-weight:400;color:#969b92">(optional)</span></label><input id="product-image" name="image" type="url" value="${escapeHtml(product?.image || "")}" placeholder="https://..."></div><div class="modal-footer">${editing ? `<button type="button" class="button danger small" data-delete-product="${escapeHtml(product.id)}">Remove product</button>` : ""}<span style="flex:1"></span><button type="button" class="button secondary" data-close-modal>Cancel</button><button type="submit" class="button">${editing ? "Save changes" : "Add product"}</button></div></form>`);
+      }
+      function showCart() {
+        if (!state.cart.length) {
+          showModal("Your cart is waiting", "Add something lovely from the shop first.", `<div class="modal-body"><div class="empty-state">A little something for your home?</div><div class="modal-footer"><button class="button secondary" data-close-modal>Keep browsing</button></div></div>`);
+          return;
+        }
+        const items = state.cart.map((item) => {
+          const p = state.products.find((product) => product.id === item.productId);
+          return p ? `<div class="cart-item"><div><strong>${escapeHtml(p.name)}</strong><br><small>${money(p.price)} each</small></div><span class="qty-control"><button type="button" data-qty="${escapeHtml(p.id)}" data-delta="-1" aria-label="Remove one">−</button>${item.quantity}<button type="button" data-qty="${escapeHtml(p.id)}" data-delta="1" aria-label="Add one">+</button></span><strong>${money(p.price * item.quantity)}</strong></div>` : "";
+        }).join("");
+        showModal("Your little bundle", "Everything looks good? Place your demo order.", `<div class="modal-body"><div class="cart-items">${items}</div><div class="cart-total"><span>Total</span><span>${money(cartTotal())}</span></div><p style="margin:0;color:#969b92;font-size:10px">Demo checkout only — no payment will be collected.</p><form id="checkout-form" class="modal-body" style="padding:0"><div class="field"><label for="checkout-name">Your name</label><input id="checkout-name" name="name" placeholder="Jamie Morgan" required></div><div class="field"><label for="checkout-email">Email address</label><input id="checkout-email" name="email" type="email" placeholder="you@example.com" required></div><div class="modal-footer"><button type="button" class="button secondary" data-close-modal>Keep shopping</button><button class="button" type="submit">Place demo order</button></div></form></div>`);
+      }
+      document.addEventListener("click", (event) => {
+        const target = event.target.closest("button");
+        if (!target) return;
+        if (target.dataset.page) { currentPage = target.dataset.page; render(); return; }
+        if (target.hasAttribute("data-open-product")) { productModal(); return; }
+        if (target.hasAttribute("data-cart")) { showCart(); return; }
+        if (target.dataset.addCart) {
+          const product = state.products.find((p) => p.id === target.dataset.addCart);
+          if (!product || product.stock < 1) return;
+          const item = state.cart.find((i) => i.productId === product.id);
+          if (item) item.quantity = Math.min(item.quantity + 1, product.stock);
+          else state.cart.push({ productId: product.id, quantity: 1 });
+          save(); render(); notify(`${product.name} added to your cart.`); return;
+        }
+        if (target.dataset.editProduct) { productModal(state.products.find((p) => p.id === target.dataset.editProduct)); return; }
+        if (target.dataset.conversation) { currentConversation = target.dataset.conversation; render(); return; }
+        if (target.dataset.qty) {
+          const item = state.cart.find((i) => i.productId === target.dataset.qty);
+          const product = state.products.find((p) => p.id === target.dataset.qty);
+          if (item && product) {
+            item.quantity += Number(target.dataset.delta);
+            if (item.quantity <= 0) state.cart = state.cart.filter((i) => i !== item);
+            else item.quantity = Math.min(item.quantity, product.stock);
+            save(); showCart(); render();
+          }
+          return;
+        }
+        if (target.dataset.deleteProduct) {
+          state.products = state.products.filter((p) => p.id !== target.dataset.deleteProduct);
+          state.cart = state.cart.filter((item) => item.productId !== target.dataset.deleteProduct);
+          save(); document.querySelector(".modal-backdrop")?.remove(); render(); notify("Product removed from your shop."); return;
+        }
+        if (target.dataset.messageCustomer) {
+          const conversation = state.conversations.find((c) => c.email.toLowerCase() === target.dataset.messageCustomer.toLowerCase());
+          if (conversation) { currentConversation = conversation.id; currentPage = "Messages"; }
+          else {
+            const customer = customerList().find((c) => c.email.toLowerCase() === target.dataset.messageCustomer.toLowerCase());
+            if (customer) {
+              const newConversation = { id: makeId("c"), name: customer.name, email: customer.email, avatar: initials(customer.name), messages: [] };
+              state.conversations.push(newConversation); currentConversation = newConversation.id; currentPage = "Messages"; save();
+            }
+          }
+          render(); return;
+        }
+        if (target.hasAttribute("data-notifications")) { notify(`${state.orders.filter((order) => order.status === "Pending").length} orders are waiting for you.`); return; }
+        if (target.hasAttribute("data-help")) { notify("Help center is coming soon."); return; }
+      });
+      document.addEventListener("input", (event) => {
+        if (event.target.id === "product-filter") {
+          productFilter = event.target.value;
+          const cursor = event.target.selectionStart;
+          render();
+          const next = document.getElementById("product-filter");
+          next?.focus(); next?.setSelectionRange(cursor, cursor);
+        }
+        if (event.target.id === "store-filter") {
+          storeFilter = event.target.value;
+          const cursor = event.target.selectionStart;
+          render();
+          const next = document.getElementById("store-filter");
+          next?.focus(); next?.setSelectionRange(cursor, cursor);
+        }
+      });
+      document.addEventListener("change", (event) => {
+        if (event.target.id === "order-filter") { orderFilter = event.target.value; render(); }
+        if (event.target.dataset.orderStatus) {
+          const order = state.orders.find((item) => item.id === event.target.dataset.orderStatus);
+          if (order) { order.status = event.target.value; save(); render(); notify(`Order #${order.id} updated to ${order.status.toLowerCase()}.`); }
+        }
+      });
+      document.addEventListener("submit", (event) => {
+        event.preventDefault();
+        if (event.target.id === "product-form") {
+          const form = new FormData(event.target);
+          const price = Number(form.get("price"));
+          const stock = Number(form.get("stock"));
+          if (!Number.isFinite(price) || price <= 0 || !Number.isInteger(stock) || stock < 0) {
+            notify("Enter a price above zero and a whole number of items in stock."); return;
+          }
+          const id = String(form.get("productId"));
+          const productData = { name: String(form.get("name")).trim(), description: String(form.get("description")).trim(), category: String(form.get("category")), price, stock, emoji: String(form.get("emoji")).trim() || "📦", image: String(form.get("image")).trim() };
+          if (id) {
+            const index = state.products.findIndex((p) => p.id === id);
+            if (index >= 0) state.products[index] = { ...state.products[index], ...productData };
+          } else state.products.unshift({ id: makeId("p"), ...productData });
+          save(); document.querySelector(".modal-backdrop")?.remove(); render(); notify(id ? "Your product has been updated." : "Your new product is live in your shop."); return;
+        }
+        if (event.target.id === "checkout-form") {
+          const form = new FormData(event.target);
+          const name = String(form.get("name")).trim();
+          const email = String(form.get("email")).trim();
+          if (!name || !email || !state.cart.length) return;
+          const items = state.cart.map((item) => {
+            const product = state.products.find((p) => p.id === item.productId);
+            return product ? { productId: product.id, name: product.name, quantity: item.quantity, price: product.price } : null;
+          }).filter(Boolean);
+          if (!items.length || items.some((item) => state.products.find((p) => p.id === item.productId).stock < item.quantity)) {
+            notify("A product is no longer available in that quantity."); return;
+          }
+          items.forEach((item) => { state.products.find((p) => p.id === item.productId).stock -= item.quantity; });
+          const order = { id: `GS-${1043 + state.orders.length - 4}`, customer: name, email, items, total: items.reduce((sum, item) => sum + item.price * item.quantity, 0), status: "Pending", date: new Date().toISOString() };
+          state.orders.unshift(order);
+          if (!state.conversations.some((c) => c.email.toLowerCase() === email.toLowerCase())) state.conversations.unshift({ id: makeId("c"), name, email, avatar: initials(name), messages: [{ text: "Thanks so much for your order! Feel free to message us if you need anything.", from: "me", time: "Just now" }] });
+          state.cart = [];
+          save(); document.querySelector(".modal-backdrop")?.remove(); currentPage = "Orders"; render(); notify(`Order #${order.id} placed — thanks so much!`);
+        }
+        if (event.target.id === "message-form") {
+          const form = new FormData(event.target);
+          const text = String(form.get("message")).trim();
+          const conversation = currentThread();
+          if (!text || !conversation) return;
+          conversation.messages.push({ text, from: "me", time: new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) });
+          save(); render();
+        }
+      });
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") document.querySelector(".modal-backdrop")?.remove();
+        if (event.target.id === "global-search" && event.key === "Enter") {
+          const query = event.target.value.trim();
+          if (query) {
+            const productHit = state.products.some((p) => `${p.name} ${p.category}`.toLowerCase().includes(query.toLowerCase()));
+            currentPage = productHit ? "Products" : "Orders";
+            productFilter = productHit ? query : "";
+            orderFilter = "All";
+            render();
+          }
+        }
+      });
+      render();
+    })();
+  </script>
+</body>
+</html>

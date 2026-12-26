@@ -14,10 +14,13 @@ create table if not exists public.products (
   stock integer not null default 0 check (stock >= 0),
   emoji text not null default '📦',
   image text not null default '',
+  image_path text not null default '',
   active boolean not null default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.products add column if not exists image_path text not null default '';
 
 create table if not exists public.orders (
   id uuid primary key default gen_random_uuid(),
@@ -224,3 +227,166 @@ $$;
 
 revoke all on function public.update_shop_order_status(uuid, text) from public, anon;
 grant execute on function public.update_shop_order_status(uuid, text) to authenticated;
+
+create table if not exists public.conversations (
+  id uuid primary key default gen_random_uuid(),
+  customer_id uuid not null unique references auth.users (id) on delete cascade,
+  customer_name text not null,
+  customer_email text not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.messages (
+  id uuid primary key default gen_random_uuid(),
+  conversation_id uuid not null references public.conversations (id) on delete cascade,
+  sender_id uuid not null references auth.users (id) on delete cascade,
+  sender_role text not null check (sender_role in ('customer', 'seller')),
+  body text not null check (char_length(body) between 1 and 2000),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists conversations_updated_at_idx on public.conversations (updated_at desc);
+create index if not exists messages_conversation_created_at_idx on public.messages (conversation_id, created_at);
+
+alter table public.conversations enable row level security;
+alter table public.messages enable row level security;
+
+drop policy if exists "Customers and seller can view conversations" on public.conversations;
+create policy "Customers and seller can view conversations"
+  on public.conversations for select to authenticated
+  using (customer_id = (select auth.uid()) or (select public.is_shop_seller()));
+
+drop policy if exists "Participants can view conversation messages" on public.messages;
+create policy "Participants can view conversation messages"
+  on public.messages for select to authenticated
+  using (
+    exists (
+      select 1
+      from public.conversations c
+      where c.id = conversation_id
+        and (c.customer_id = (select auth.uid()) or (select public.is_shop_seller()))
+    )
+  );
+
+grant select on public.conversations, public.messages to authenticated;
+revoke insert, update, delete on public.conversations, public.messages from anon, authenticated;
+
+create or replace function public.send_shop_message(
+  p_body text,
+  p_conversation_id uuid default null,
+  p_customer_name text default null
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user_id uuid := (select auth.uid());
+  v_is_seller boolean;
+  v_email text;
+  v_conversation_id uuid := p_conversation_id;
+  v_sender_role text;
+begin
+  if v_user_id is null then
+    raise exception 'Sign in with your email before sending a message.';
+  end if;
+
+  if char_length(trim(coalesce(p_body, ''))) not between 1 and 2000 then
+    raise exception 'Messages must be between 1 and 2,000 characters.';
+  end if;
+
+  v_is_seller := (select public.is_shop_seller());
+
+  if v_is_seller then
+    if v_conversation_id is null then
+      raise exception 'Choose a customer conversation before replying.';
+    end if;
+
+    perform 1 from public.conversations
+      where id = v_conversation_id
+      for update;
+    if not found then
+      raise exception 'Conversation not found.';
+    end if;
+    v_sender_role := 'seller';
+  else
+    v_email := lower(trim(coalesce((select auth.jwt() ->> 'email'), '')));
+    if v_email = '' then
+      raise exception 'A verified email address is required to message the shop.';
+    end if;
+
+    if v_conversation_id is null then
+      insert into public.conversations (customer_id, customer_name, customer_email)
+        values (
+          v_user_id,
+          coalesce(nullif(trim(p_customer_name), ''), split_part(v_email, '@', 1)),
+          v_email
+        )
+        on conflict (customer_id) do nothing
+        returning id into v_conversation_id;
+
+      if v_conversation_id is null then
+        select id into v_conversation_id
+          from public.conversations
+          where customer_id = v_user_id
+          for update;
+      end if;
+    else
+      perform 1 from public.conversations
+        where id = v_conversation_id and customer_id = v_user_id
+        for update;
+      if not found then
+        raise exception 'Conversation not found.';
+      end if;
+    end if;
+    v_sender_role := 'customer';
+  end if;
+
+  insert into public.messages (conversation_id, sender_id, sender_role, body)
+    values (v_conversation_id, v_user_id, v_sender_role, trim(p_body));
+
+  update public.conversations set updated_at = now()
+    where id = v_conversation_id;
+
+  return v_conversation_id;
+end;
+$$;
+
+revoke all on function public.send_shop_message(text, uuid, text) from public, anon;
+grant execute on function public.send_shop_message(text, uuid, text) to authenticated;
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'product-images',
+  'product-images',
+  true,
+  5242880,
+  array['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+)
+on conflict (id) do update
+  set public = excluded.public,
+      file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "Anyone can view product images" on storage.objects;
+create policy "Anyone can view product images"
+  on storage.objects for select to anon, authenticated
+  using (bucket_id = 'product-images');
+
+drop policy if exists "Only sellers can upload product images" on storage.objects;
+create policy "Only sellers can upload product images"
+  on storage.objects for insert to authenticated
+  with check (bucket_id = 'product-images' and (select public.is_shop_seller()));
+
+drop policy if exists "Only sellers can update product images" on storage.objects;
+create policy "Only sellers can update product images"
+  on storage.objects for update to authenticated
+  using (bucket_id = 'product-images' and (select public.is_shop_seller()))
+  with check (bucket_id = 'product-images' and (select public.is_shop_seller()));
+
+drop policy if exists "Only sellers can remove product images" on storage.objects;
+create policy "Only sellers can remove product images"
+  on storage.objects for delete to authenticated
+  using (bucket_id = 'product-images' and (select public.is_shop_seller()));

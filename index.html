@@ -211,6 +211,12 @@
     .inline-error { color: #aa4938; font-size: 11px; }
     .top-actions .button { min-height: 35px; }
     .seller-email { max-width: 170px; overflow: hidden; color: #7a8077; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+    .store-footer { display: flex; justify-content: center; gap: 16px; padding: 21px 8px 8px; color: #a0a49d; font-size: 10px; }
+    .store-footer button { border: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+    .store-footer button:hover { color: var(--green-dark); text-decoration: underline; }
+    .file-hint { color: var(--muted); font-size: 10px; line-height: 1.45; }
+    .message-notice { margin: 11px 15px 0; padding: 11px 12px; border-radius: 9px; background: #edf5ee; color: #416347; font-size: 11px; line-height: 1.5; }
+    .message-email { color: #81877e; font-size: 10px; margin-top: 4px; }
     @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
     .mobile-brand { display: none; }
     @media (max-width: 1040px) {
@@ -366,6 +372,9 @@
       const formatDate = (value) => new Date(value).toLocaleDateString("en-US", { month: "short", day: "numeric" });
       const initials = (name) => name.split(/\s+/).slice(0, 2).map((part) => part[0] || "").join("").toUpperCase();
       const isSeller = () => Boolean(sellerSession);
+      let customerSession = null;
+      let newCustomerLink = "";
+      let dataRefreshInProgress = false;
       function save() {
         try {
           if (cloudClient) localStorage.setItem(STORAGE_KEY, JSON.stringify({ cart: state.cart }));
@@ -378,8 +387,10 @@
         notify(error?.message || "Couldn't connect to the shop database. Please try again.");
       }
       async function loadCloudData() {
-        if (!cloudClient) return;
+        if (!cloudClient || dataRefreshInProgress) return;
+        dataRefreshInProgress = true;
         cloudLoading = true;
+        const previousMessageIds = new Set(state.conversations.flatMap((conversation) => conversation.messages.map((message) => message.id)));
         try {
           const { data: products, error: productsError } = await cloudClient
             .from("products").select("*").order("created_at", { ascending: false });
@@ -407,12 +418,51 @@
           } else {
             state.orders = [];
           }
+          if (sellerSession || customerSession) {
+            let conversationsQuery = cloudClient.from("conversations").select("*").order("updated_at", { ascending: false });
+            if (!isSeller()) conversationsQuery = conversationsQuery.eq("customer_id", customerSession.user.id);
+            const { data: conversations, error: conversationsError } = await conversationsQuery;
+            if (conversationsError) throw conversationsError;
+            const ids = (conversations || []).map((conversation) => conversation.id);
+            let messages = [];
+            if (ids.length) {
+              const { data, error } = await cloudClient.from("messages").select("*")
+                .in("conversation_id", ids).order("created_at", { ascending: true });
+              if (error) throw error;
+              messages = data || [];
+            }
+            state.conversations = (conversations || []).map((conversation) => ({
+              id: conversation.id,
+              customerId: conversation.customer_id,
+              name: conversation.customer_name,
+              email: conversation.customer_email,
+              avatar: initials(conversation.customer_name),
+              updatedAt: conversation.updated_at,
+              messages: messages.filter((message) => message.conversation_id === conversation.id).map((message) => ({
+                id: message.id,
+                text: message.body,
+                from: message.sender_role,
+                time: new Date(message.created_at).toLocaleString()
+              }))
+            }));
+            const incoming = messages.filter((message) =>
+              !previousMessageIds.has(message.id) && message.sender_role !== (isSeller() ? "seller" : "customer"));
+            if (previousMessageIds.size && incoming.length) {
+              notify(isSeller() ? "A customer sent you a new message." : "The shop replied to your message.");
+            }
+            if (!state.conversations.some((conversation) => conversation.id === currentConversation)) {
+              currentConversation = state.conversations[0]?.id || "";
+            }
+          } else {
+            state.conversations = [];
+          }
           connectionError = "";
         } catch (error) {
           connectionError = error.message || "Database connection failed.";
           reportCloudError(error);
         } finally {
           cloudLoading = false;
+          dataRefreshInProgress = false;
           render();
         }
       }
@@ -429,9 +479,9 @@
               .from("sellers").select("user_id").eq("user_id", data.session.user.id).maybeSingle();
             if (sellerError) throw sellerError;
             if (seller) sellerSession = data.session;
-            else await cloudClient.auth.signOut();
+            else customerSession = data.session;
           }
-          currentPage = isSeller() ? "Dashboard" : "My Store";
+          currentPage = isSeller() ? "Dashboard" : customerSession ? "Customer Messages" : "My Store";
           await loadCloudData();
         } catch (error) {
           connectionError = error.message || "Could not connect to Supabase.";
@@ -440,13 +490,15 @@
         cloudClient.auth.onAuthStateChange((_event, session) => {
           window.setTimeout(async () => {
             sellerSession = null;
+            customerSession = null;
             if (session) {
               const { data: seller, error } = await cloudClient
                 .from("sellers").select("user_id").eq("user_id", session.user.id).maybeSingle();
               if (!error && seller) sellerSession = session;
-              else await cloudClient.auth.signOut();
+              else if (!error) customerSession = session;
+              else connectionError = error.message;
             }
-            currentPage = isSeller() ? "Dashboard" : "My Store";
+            currentPage = isSeller() ? "Dashboard" : customerSession ? "Customer Messages" : "My Store";
             await loadCloudData();
           }, 0);
         });
@@ -477,7 +529,7 @@
       function layout() {
         const navigation = cloudClient && !isSeller()
           ? navItem("My Store", "shop")
-          : `${navItem("Dashboard", "grid")}${navItem("Orders", "bag", "Orders", state.orders.filter((order) => order.status === "Pending").length)}${navItem("Products", "box", "Products")}${cloudClient ? "" : `${navItem("Messages", "chat", "Messages", state.conversations.length)}${navItem("Customers", "users", "Customers")}`}${navItem("My Store", "shop", "My Store")}`;
+          : `${navItem("Dashboard", "grid")}${navItem("Orders", "bag", "Orders", state.orders.filter((order) => order.status === "Pending").length)}${navItem("Products", "box")}${navItem("Messages", "chat", "Messages", state.conversations.length)}${cloudClient ? "" : navItem("Customers", "users", "Customers")}${navItem("My Store", "shop", "My Store")}`;
         root.innerHTML = `
           <div class="shell">
             <aside class="sidebar">
@@ -495,7 +547,7 @@
                 <div class="breadcrumbs">Morrow &amp; Moss <span style="padding:0 7px;color:#c0c3bc">/</span> <strong>${escapeHtml(headerTitle())}</strong></div>
                 <div class="top-actions">
                   ${!cloudClient || isSeller() ? `<label class="global-search">${icon("search")}<input id="global-search" type="search" placeholder="Search anything..." aria-label="Search products or orders"></label>` : ""}
-                  ${cloudClient ? (isSeller() ? `<span class="seller-email">${escapeHtml(sellerSession.user.email)}</span><button class="button secondary small" data-sign-out>Sign out</button>` : `<button class="button small" data-page="Login">Seller login</button>`) : `<button class="button secondary small" data-page="Login">Seller login</button><button class="icon-button" title="Notifications" data-notifications>${icon("bell")}<span class="notification-dot"></span></button>`}
+                  ${cloudClient ? (isSeller() ? `<span class="seller-email">${escapeHtml(sellerSession.user.email)}</span><button class="button secondary small" data-sign-out>Sign out</button>` : customerSession ? `<button class="button secondary small" data-page="Customer Messages">My messages</button><button class="button secondary small" data-sign-out>Sign out</button>` : "") : `<button class="icon-button" title="Notifications" data-notifications>${icon("bell")}<span class="notification-dot"></span></button>`}
                 </div>
               </header>
               <section class="page">${!cloudClient && currentPage !== "Login" ? `<div class="cloud-banner"><span>ⓘ</span><div><strong>Demo preview — not connected to a database</strong>Your changes stay in this browser. Connect Supabase to publish shared products and receive customer orders. <a href="./SETUP.md">Setup guide</a></div></div>` : ""}${renderPage()}</section>
@@ -546,7 +598,7 @@
       function conversationList() {
         return state.conversations.map((c) => {
           const last = c.messages[c.messages.length - 1];
-          return `<button class="conversation ${c.id === currentConversation ? "selected" : ""}" data-conversation="${escapeHtml(c.id)}"><span class="customer-avatar">${escapeHtml(c.avatar || initials(c.name))}</span><span class="conversation-copy"><span class="conversation-top"><span>${escapeHtml(c.name)}</span><span class="conversation-time">${escapeHtml(last?.time || "")}</span></span><span class="conversation-preview">${escapeHtml(last?.text || "Start a conversation")}</span></span></button>`;
+          return `<button class="conversation ${c.id === currentConversation ? "selected" : ""}" data-conversation="${escapeHtml(c.id)}"><span class="customer-avatar">${escapeHtml(c.avatar || initials(c.name))}</span><span class="conversation-copy"><span class="conversation-top"><span>${escapeHtml(c.name)}</span><span class="conversation-time">${escapeHtml(last?.time || "")}</span></span><span class="message-email">${escapeHtml(c.email)}</span><span class="conversation-preview">${escapeHtml(last?.text || "Start a conversation")}</span></span></button>`;
         }).join("") || '<div class="empty-state">No messages yet.</div>';
       }
       function currentThread() {
@@ -554,11 +606,20 @@
       }
       function threadContent() {
         const conversation = currentThread();
-        if (!conversation) return '<div class="empty-state">Choose a customer to get started.</div>';
-        return `<div class="thread-header"><div class="customer-avatar">${escapeHtml(conversation.avatar || initials(conversation.name))}</div><div><strong>${escapeHtml(conversation.name)}</strong><span>${escapeHtml(conversation.email)}</span></div></div><div class="thread-body">${conversation.messages.map((message) => `<div class="message ${message.from === "me" ? "mine" : ""}">${escapeHtml(message.text)}<small>${escapeHtml(message.time)}</small></div>`).join("")}</div><form class="message-form" id="message-form"><input name="message" placeholder="Write a kind reply..." aria-label="Message" required autocomplete="off"><button class="button small" type="submit">Send ${icon("arrow")}</button></form>`;
+        if (!conversation && isSeller()) return '<div class="empty-state"><strong>No customer messages yet</strong>When customers write to your shop, their private conversations will appear here.</div>';
+        const customer = !isSeller();
+        const title = conversation ? (customer ? "Your private conversation" : escapeHtml(conversation.name)) : "Message the shop";
+        const subtitle = conversation
+          ? (customer ? "Only you and the shop owner can see these messages." : escapeHtml(conversation.email))
+          : "Only you and the shop owner will see your message.";
+        const messages = conversation?.messages || [];
+        return `<div class="thread-header"><div class="customer-avatar">${customer ? "🌿" : escapeHtml(conversation.avatar || initials(conversation.name))}</div><div><strong>${title}</strong><span>${subtitle}</span></div></div><div class="thread-body">${messages.map((message) => `<div class="message ${message.from === (customer ? "customer" : "seller") ? "mine" : ""}">${escapeHtml(message.text)}<small>${escapeHtml(message.time)}</small></div>`).join("")}${!messages.length ? `<div class="empty-state"><strong>${customer ? "Say hello to the shop" : ""}</strong>${customer ? "Send a message and the shop owner will reply here." : "This conversation is ready for your reply."}</div>` : ""}</div><form class="message-form" id="message-form"><input type="hidden" name="conversationId" value="${escapeHtml(conversation?.id || "")}"><input id="message-input" name="message" placeholder="${customer ? "Write a message to the shop…" : "Write a kind reply…"}" aria-label="Message" required maxlength="2000" autocomplete="off"><button class="button small" type="submit">${customer ? "Send" : "Reply"} ${icon("arrow")}</button></form>`;
       }
       function messagesPage() {
-        return `<div class="page-heading"><div><p class="eyebrow">The personal touch</p><h1>Messages</h1><p class="subtitle">A little note can make someone's day.</p></div></div><section class="panel messages-layout"><div class="conversation-list">${conversationList()}</div><div class="thread">${threadContent()}</div></section>`;
+        if (cloudClient && !isSeller() && !customerSession) {
+          return `<div class="page-heading"><div><p class="eyebrow">Private customer support</p><h1>Message the shop</h1><p class="subtitle">Sign in with your email to start or continue a private conversation.</p></div></div>${customerLoginPage()}`;
+        }
+        return `<div class="page-heading"><div><p class="eyebrow">${isSeller() ? "Private customer support" : "Your private conversation"}</p><h1>${isSeller() ? "Messages" : "Messages with the shop"}</h1><p class="subtitle">${isSeller() ? "Only you can see your customers’ conversations." : "Only you and the shop owner can see this conversation."}</p></div></div><section class="panel messages-layout" ${isSeller() ? "" : 'style="grid-template-columns:minmax(0, 1fr)"'}>${isSeller() ? `<div class="conversation-list">${conversationList()}</div>` : ""}<div class="thread">${threadContent()}</div></section>`;
       }
       function customerList() {
         const byEmail = new Map();
@@ -590,6 +651,10 @@
         }
         return `<div class="auth-card"><section class="panel"><div class="auth-icon">${icon("shop")}</div><h1>Seller login</h1><p class="subtitle">Sign in to manage products and view customer orders.</p>${connectionError ? `<p class="inline-error" role="alert">${escapeHtml(connectionError)}</p>` : ""}<form id="seller-login-form" class="modal-body" style="padding:18px 0 0"><div class="field"><label for="seller-email">Email</label><input id="seller-email" name="email" type="email" autocomplete="username" required></div><div class="field"><label for="seller-password">Password</label><input id="seller-password" name="password" type="password" autocomplete="current-password" required></div><div class="modal-footer"><button class="button" type="submit" ${actionBusy ? "disabled" : ""}>${actionBusy ? "Signing in…" : "Sign in"}</button></div></form></section></div>`;
       }
+      function customerLoginPage() {
+        if (!cloudClient) return `<div class="auth-card"><section class="panel"><h2>Customer messaging needs the online shop</h2><p class="subtitle">Finish the Supabase setup before customers can send private messages.</p>${connectionError ? `<p class="inline-error">${escapeHtml(connectionError)}</p>` : ""}</section></div>`;
+        return `<div class="auth-card"><section class="panel"><div class="auth-icon">${icon("chat")}</div><h1>Message the shop</h1><p class="subtitle">Enter your email and we’ll send you a secure sign-in link. Your conversation is private to you and the shop owner.</p>${connectionError ? `<p class="inline-error" role="alert">${escapeHtml(connectionError)}</p>` : ""}${newCustomerLink ? `<div class="message-notice" role="status">Check <strong>${escapeHtml(newCustomerLink)}</strong> for your sign-in link, then return here to message the shop.</div>` : `<form id="customer-login-form" class="modal-body" style="padding:18px 0 0"><div class="field"><label for="customer-email">Your email</label><input id="customer-email" name="email" type="email" autocomplete="email" required maxlength="320"></div><div class="modal-footer"><button class="button" type="submit" ${actionBusy ? "disabled" : ""}>${actionBusy ? "Sending…" : "Email me a sign-in link"}</button></div></form>`}<div class="modal-footer" style="justify-content:flex-start;margin-top:12px"><button class="text-button" data-page="My Store">← Back to shop</button></div></section></div>`;
+      }
       function storefront() {
         const products = state.products.filter((p) => `${p.name} ${p.category}`.toLowerCase().includes(storeFilter.toLowerCase()));
         const status = !cloudClient
@@ -599,12 +664,14 @@
             : cloudLoading
               ? `<div class="cloud-banner"><span>…</span><div><strong>Connecting to the shop</strong>Loading products.</div></div>`
               : "";
-        return `${status}<div class="page-heading"><div><p class="eyebrow">What your customers see</p><h1>Your storefront</h1><p class="subtitle">Looking good! This is your shop window.</p></div><span class="badge completed">${cloudClient ? "Live shop" : "Demo shop"}</span></div><section class="panel" style="padding:0;overflow:hidden"><div class="store-preview-head"><div class="store-avatar">🌿</div><h2>Morrow &amp; Moss</h2><p>Thoughtful little things, made with love.</p></div><div style="padding:0 18px 18px"><div class="store-toolbar"><span style="font-family:Georgia,serif;font-size:17px">The collection</span><span class="tool-spacer"></span><input id="store-filter" class="filter-input" type="search" placeholder="Find something lovely..." value="${escapeHtml(storeFilter)}" aria-label="Search shop products"><button class="button secondary small" data-cart ${connectionError || cloudLoading ? "disabled" : ""}>${icon("cart")} Cart${state.cart.reduce((n, item) => n + item.quantity, 0) ? ` (${state.cart.reduce((n, item) => n + item.quantity, 0)})` : ""}</button></div><div class="store-products">${products.map((p) => `<article class="store-card">${productArt(p, "store-product-img")}<div class="store-product-copy"><span class="store-product-category">${escapeHtml(p.category)}</span><h3>${escapeHtml(p.name)}</h3><div class="store-product-price">${money(p.price)}<button class="button ghost small" data-add-cart="${escapeHtml(p.id)}" ${p.stock < 1 || connectionError || cloudLoading ? "disabled" : ""}>${p.stock < 1 ? "Sold out" : "Add to cart"}</button></div></div></article>`).join("") || `<div class="empty-state"><strong>${cloudClient ? "The collection is waiting for its first product" : "No products match that search"}</strong>${cloudClient && isSeller() ? "Add a product in your seller dashboard." : cloudClient ? "Please check back soon." : "Try a different search or connect your online shop."}</div>`}</div></div></section>${!cloudClient ? `<div class="cart-bar"><button class="button cart-button" data-cart>${icon("cart")} View your cart · ${money(cartTotal())}</button></div>` : `<div class="cart-bar"><button class="button cart-button" data-cart ${connectionError || cloudLoading ? "disabled" : ""}>${icon("cart")} View your cart · ${money(cartTotal())}</button></div>`}`;
+        return `${status}<div class="page-heading"><div><p class="eyebrow">What your customers see</p><h1>Your storefront</h1><p class="subtitle">Looking good! This is your shop window.</p></div><span class="badge completed">${cloudClient ? "Live shop" : "Demo shop"}</span></div><section class="panel" style="padding:0;overflow:hidden"><div class="store-preview-head"><div class="store-avatar">🌿</div><h2>Morrow &amp; Moss</h2><p>Thoughtful little things, made with love.</p></div><div style="padding:0 18px 18px"><div class="store-toolbar"><span style="font-family:Georgia,serif;font-size:17px">The collection</span><span class="tool-spacer"></span><input id="store-filter" class="filter-input" type="search" placeholder="Find something lovely..." value="${escapeHtml(storeFilter)}" aria-label="Search shop products"><button class="button secondary small" data-cart ${connectionError || cloudLoading ? "disabled" : ""}>${icon("cart")} Cart${state.cart.reduce((n, item) => n + item.quantity, 0) ? ` (${state.cart.reduce((n, item) => n + item.quantity, 0)})` : ""}</button><button class="button ghost small" data-contact-shop ${connectionError ? "disabled" : ""}>${icon("chat")} Message the shop</button></div><div class="store-products">${products.map((p) => `<article class="store-card">${productArt(p, "store-product-img")}<div class="store-product-copy"><span class="store-product-category">${escapeHtml(p.category)}</span><h3>${escapeHtml(p.name)}</h3><div class="store-product-price">${money(p.price)}<button class="button ghost small" data-add-cart="${escapeHtml(p.id)}" ${p.stock < 1 || connectionError || cloudLoading ? "disabled" : ""}>${p.stock < 1 ? "Sold out" : "Add to cart"}</button></div></div></article>`).join("") || `<div class="empty-state"><strong>${cloudClient ? "The collection is waiting for its first product" : "No products match that search"}</strong>${cloudClient && isSeller() ? "Add a product in your seller dashboard." : cloudClient ? "Please check back soon." : "Try a different search or connect your online shop."}</div>`}</div></div></section><div class="store-footer"><span>Questions about an order?</span><button data-contact-shop>Message the shop</button><button data-page="Login">Seller login</button></div><div class="cart-bar"><button class="button cart-button" data-cart ${connectionError || cloudLoading ? "disabled" : ""}>${icon("cart")} View your cart · ${money(cartTotal())}</button></div>`;
       }
       function renderPage() {
-        if (cloudClient && !isSeller() && !["My Store", "Login"].includes(currentPage)) currentPage = "Login";
+        if (cloudClient && !isSeller() && !customerSession && !["My Store", "Login", "Customer Login", "Customer Messages"].includes(currentPage)) currentPage = "Login";
         switch (currentPage) {
           case "Login": return loginPage();
+          case "Customer Login": return customerLoginPage();
+          case "Customer Messages": return messagesPage();
           case "Orders": return ordersPage();
           case "Products": return productsPage();
           case "Messages": return messagesPage();
@@ -633,7 +700,10 @@
       }
       function productModal(product) {
         const editing = Boolean(product);
-        showModal(editing ? "Edit your product" : "Add a product", editing ? "A little update to your shop." : "Share something lovely with your customers.", `<form id="product-form" class="modal-body"><input type="hidden" name="productId" value="${escapeHtml(product?.id || "")}"><div class="field"><label for="product-name">Product name</label><input id="product-name" name="name" placeholder="e.g. Sunday Ceramic Mug" value="${escapeHtml(product?.name || "")}" required maxlength="80"></div><div class="field"><label for="product-description">A short description</label><textarea id="product-description" name="description" placeholder="What makes it special?">${escapeHtml(product?.description || "")}</textarea></div><div class="field-row"><div class="field"><label for="product-price">Price (USD)</label><input id="product-price" name="price" type="number" min="0.01" step="0.01" placeholder="24.00" value="${product ? Number(product.price).toFixed(2) : ""}" required></div><div class="field"><label for="product-stock">Quantity in stock</label><input id="product-stock" name="stock" type="number" min="0" step="1" placeholder="10" value="${product ? Number(product.stock) : ""}" required></div></div><div class="field-row"><div class="field"><label for="product-category">Category</label><select id="product-category" name="category"><option ${product?.category === "Home & Living" ? "selected" : ""}>Home &amp; Living</option><option ${product?.category === "Accessories" ? "selected" : ""}>Accessories</option><option ${product?.category === "Bath & Body" ? "selected" : ""}>Bath &amp; Body</option><option ${product?.category === "Other" ? "selected" : ""}>Other</option></select></div><div class="field"><label for="product-emoji">Product icon</label><input id="product-emoji" name="emoji" value="${escapeHtml(product?.emoji || "📦")}" maxlength="8" placeholder="🧺"></div></div><div class="field"><label for="product-image">Product photo URL <span style="font-weight:400;color:#969b92">(optional)</span></label><input id="product-image" name="image" type="url" value="${escapeHtml(product?.image || "")}" placeholder="https://..."></div><div class="modal-footer">${editing ? `<button type="button" class="button danger small" data-delete-product="${escapeHtml(product.id)}">Remove product</button>` : ""}<span style="flex:1"></span><button type="button" class="button secondary" data-close-modal>Cancel</button><button type="submit" class="button">${editing ? "Save changes" : "Add product"}</button></div></form>`);
+        const imageField = cloudClient
+          ? `<div class="field"><label for="product-image-file">Product photo ${editing && product.image ? `<span style="font-weight:400;color:#969b92">(photo already saved)</span>` : '<span style="font-weight:400;color:#969b92">(optional)</span>'}</label><input id="product-image-file" name="imageFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif"><span class="file-hint">JPEG, PNG, WebP or GIF · up to 5 MB · uploaded securely to the shop</span></div>`
+          : `<div class="field"><label for="product-image">Product photo URL <span style="font-weight:400;color:#969b92">(demo only)</span></label><input id="product-image" name="image" type="url" value="${escapeHtml(product?.image || "")}" placeholder="https://..."></div>`;
+        showModal(editing ? "Edit your product" : "Add a product", editing ? "A little update to your shop." : "Share something lovely with your customers.", `<form id="product-form" class="modal-body"><input type="hidden" name="productId" value="${escapeHtml(product?.id || "")}"><div class="field"><label for="product-name">Product name</label><input id="product-name" name="name" placeholder="e.g. Sunday Ceramic Mug" value="${escapeHtml(product?.name || "")}" required maxlength="80"></div><div class="field"><label for="product-description">A short description</label><textarea id="product-description" name="description" placeholder="What makes it special?">${escapeHtml(product?.description || "")}</textarea></div><div class="field-row"><div class="field"><label for="product-price">Price (USD)</label><input id="product-price" name="price" type="number" min="0.01" step="0.01" placeholder="24.00" value="${product ? Number(product.price).toFixed(2) : ""}" required></div><div class="field"><label for="product-stock">Quantity in stock</label><input id="product-stock" name="stock" type="number" min="0" step="1" placeholder="10" value="${product ? Number(product.stock) : ""}" required></div></div><div class="field-row"><div class="field"><label for="product-category">Category</label><select id="product-category" name="category"><option ${product?.category === "Home & Living" ? "selected" : ""}>Home &amp; Living</option><option ${product?.category === "Accessories" ? "selected" : ""}>Accessories</option><option ${product?.category === "Bath & Body" ? "selected" : ""}>Bath &amp; Body</option><option ${product?.category === "Other" ? "selected" : ""}>Other</option></select></div><div class="field"><label for="product-emoji">Product icon</label><input id="product-emoji" name="emoji" value="${escapeHtml(product?.emoji || "📦")}" maxlength="8" placeholder="🧺"></div></div>${imageField}<div class="modal-footer">${editing ? `<button type="button" class="button danger small" data-delete-product="${escapeHtml(product.id)}">Remove product</button>` : ""}<span style="flex:1"></span><button type="button" class="button secondary" data-close-modal>Cancel</button><button type="submit" class="button">${editing ? "Save changes" : "Add product"}</button></div></form>`);
       }
       function showCart() {
         if (!state.cart.length) {
@@ -650,16 +720,21 @@
         const target = event.target.closest("button");
         if (!target) return;
         if (target.dataset.page) {
-          if (cloudClient && !isSeller() && !["Login", "My Store"].includes(target.dataset.page)) currentPage = "Login";
+          if (cloudClient && !isSeller() && !customerSession && !["Login", "My Store", "Customer Login", "Customer Messages"].includes(target.dataset.page)) currentPage = "Login";
           else currentPage = target.dataset.page;
           render(); return;
         }
         if (target.hasAttribute("data-sign-out")) {
           cloudClient.auth.signOut().then(({ error }) => {
             if (error) reportCloudError(error);
-            else { sellerSession = null; currentPage = "My Store"; state.orders = []; render(); notify("You have signed out."); }
-          });
+            else { sellerSession = null; customerSession = null; currentPage = "My Store"; state.orders = []; state.conversations = []; render(); notify("You have signed out."); }
+          }).catch(reportCloudError);
           return;
+        }
+        if (target.hasAttribute("data-contact-shop")) {
+          currentPage = cloudClient ? (customerSession ? "Customer Messages" : "Customer Login") : "Customer Login";
+          newCustomerLink = "";
+          render(); return;
         }
         if (target.hasAttribute("data-open-product")) { productModal(); return; }
         if (target.hasAttribute("data-cart")) { showCart(); return; }
@@ -726,16 +801,6 @@
           storeFilter = event.target.value;
           const cursor = event.target.selectionStart;
           render();
-          if (cloudConfigError) console.error(cloudConfigError);
-          void startCloud();
-          if (cloudClient) {
-            window.setInterval(() => {
-              if (isSeller() && !document.hidden && !document.querySelector(".modal-backdrop")) void loadCloudData();
-            }, 30000);
-            document.addEventListener("visibilitychange", () => {
-              if (isSeller() && !document.hidden) void loadCloudData();
-            });
-          }
           const next = document.getElementById("store-filter");
           next?.focus(); next?.setSelectionRange(cursor, cursor);
         }
@@ -791,6 +856,25 @@
           notify("Welcome back to your shop.");
           return;
         }
+        if (event.target.id === "customer-login-form") {
+          if (actionBusy) return;
+          actionBusy = true;
+          const form = new FormData(event.target);
+          const email = String(form.get("email")).trim();
+          const { error } = await cloudClient.auth.signInWithOtp({
+            email,
+            options: {
+              shouldCreateUser: true,
+              emailRedirectTo: `${window.location.origin}${window.location.pathname}`
+            }
+          });
+          actionBusy = false;
+          if (error) { connectionError = error.message; render(); return; }
+          connectionError = "";
+          newCustomerLink = email;
+          render();
+          return;
+        }
         if (event.target.id === "product-form") {
           const form = new FormData(event.target);
           const price = Number(form.get("price"));
@@ -799,12 +883,43 @@
             notify("Enter a price above zero and a whole number of items in stock."); return;
           }
           const id = String(form.get("productId"));
-          const productData = { name: String(form.get("name")).trim(), description: String(form.get("description")).trim(), category: String(form.get("category")), price, stock, emoji: String(form.get("emoji")).trim() || "📦", image: String(form.get("image")).trim() };
+          const productData = { name: String(form.get("name")).trim(), description: String(form.get("description")).trim(), category: String(form.get("category")), price, stock, emoji: String(form.get("emoji")).trim() || "📦", image: String(form.get("image") || "").trim() };
           if (cloudClient) {
+            const imageFile = form.get("imageFile");
+            let uploadedPath = "";
+            if (imageFile instanceof File && imageFile.size > 0) {
+              const allowedTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+              if (!allowedTypes.includes(imageFile.type) || imageFile.size > 5 * 1024 * 1024) {
+                notify("Choose a JPEG, PNG, WebP or GIF image under 5 MB.");
+                return;
+              }
+              const extension = ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif" })[imageFile.type];
+              uploadedPath = `${sellerSession.user.id}/${crypto.randomUUID()}.${extension}`;
+              const { error: uploadError } = await cloudClient.storage.from("product-images").upload(uploadedPath, imageFile, {
+                cacheControl: "31536000",
+                contentType: imageFile.type,
+                upsert: false
+              });
+              if (uploadError) { reportCloudError(uploadError); return; }
+              productData.image_path = uploadedPath;
+              productData.image = cloudClient.storage.from("product-images").getPublicUrl(uploadedPath).data.publicUrl;
+            } else if (id) {
+              const existingProduct = state.products.find((item) => item.id === id);
+              productData.image_path = existingProduct?.image_path || "";
+              productData.image = existingProduct?.image || "";
+            } else {
+              productData.image_path = "";
+            }
             const { data: product, error } = await cloudClient.from("products")
               .upsert({ ...productData, ...(id ? { id } : {}), active: true })
               .select().single();
-            if (error) { reportCloudError(error); return; }
+            if (error) {
+              if (uploadedPath) {
+                const { error: cleanupError } = await cloudClient.storage.from("product-images").remove([uploadedPath]);
+                if (cleanupError) console.error("Could not remove the unused product image.", cleanupError);
+              }
+              reportCloudError(error); return;
+            }
             const index = state.products.findIndex((item) => item.id === product.id);
             if (index >= 0) state.products[index] = product;
             else state.products.unshift(product);
@@ -866,7 +981,22 @@
           const form = new FormData(event.target);
           const text = String(form.get("message")).trim();
           const conversation = currentThread();
-          if (!text || !conversation) return;
+          if (!text) return;
+          if (cloudClient) {
+            if (!sellerSession && !customerSession) {
+              currentPage = "Customer Login"; render(); return;
+            }
+            const conversationId = String(form.get("conversationId") || conversation?.id || "");
+            const { error } = await cloudClient.rpc("send_shop_message", {
+              p_body: text,
+              p_conversation_id: conversationId || null,
+              p_customer_name: customerSession?.user.email?.split("@")[0] || null
+            });
+            if (error) { reportCloudError(error); return; }
+            await loadCloudData();
+            return;
+          }
+          if (!conversation) return;
           conversation.messages.push({ text, from: "me", time: new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) });
           save(); render();
         }
@@ -885,6 +1015,18 @@
         }
       });
       render();
+      if (cloudConfigError) console.error(cloudConfigError);
+      void startCloud();
+      if (cloudClient) {
+        window.setInterval(() => {
+          if ((isSeller() || customerSession) && !document.hidden &&
+              !document.querySelector(".modal-backdrop") &&
+              document.activeElement?.id !== "message-input") void loadCloudData();
+        }, 15000);
+        document.addEventListener("visibilitychange", () => {
+          if ((isSeller() || customerSession) && !document.hidden) void loadCloudData();
+        });
+      }
     })();
   </script>
 </body>

@@ -35,6 +35,13 @@ The site is a static GitHub Pages app. Supabase provides its database, authentic
 
 If you edit `supabase-config.js` in GitHub's browser editor, commit to `main` and wait for **Deploy static content to Pages** to finish.
 
+## Netlify ZIP upload (no build step)
+
+1. Download a fresh ZIP from the repository's `main` branch after the latest commit and extract it.
+2. In the extracted `goodshop-storefront-main` folder, confirm `index.html` and `supabase-config.js` are side by side. The config already contains this project's Supabase URL and public publishable key; it does not require build-time environment variables.
+3. In Netlify's manual deploy, upload the extracted folder that directly contains `index.html` (not the compressed ZIP and not its parent folder). Leave the build command blank; publish the folder as static files.
+4. Open the deployed site's `supabase-config.js` URL in a browser and confirm it loads the config JavaScript. If the site still says it is not connected, the deployed folder is missing that file or is an older download.
+
 Anonymous sign-ins can be abused to create many accounts or send spam. Add CAPTCHA and abuse controls before relying on guest messaging at high volume; the website does not currently implement a CAPTCHA challenge.
 
 ## Checkout limitations

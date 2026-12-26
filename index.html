@@ -373,7 +373,6 @@
       const initials = (name) => name.split(/\s+/).slice(0, 2).map((part) => part[0] || "").join("").toUpperCase();
       const isSeller = () => Boolean(sellerSession);
       let customerSession = null;
-      let newCustomerLink = "";
       let dataRefreshInProgress = false;
       function save() {
         try {
@@ -475,11 +474,14 @@
           const { data, error } = await cloudClient.auth.getSession();
           if (error) throw error;
           if (data.session) {
-            const { data: seller, error: sellerError } = await cloudClient
-              .from("sellers").select("user_id").eq("user_id", data.session.user.id).maybeSingle();
-            if (sellerError) throw sellerError;
-            if (seller) sellerSession = data.session;
-            else customerSession = data.session;
+            if (data.session.user.is_anonymous) customerSession = data.session;
+            else {
+              const { data: seller, error: sellerError } = await cloudClient
+                .from("sellers").select("user_id").eq("user_id", data.session.user.id).maybeSingle();
+              if (sellerError) throw sellerError;
+              if (seller) sellerSession = data.session;
+              else customerSession = data.session;
+            }
           }
           currentPage = isSeller() ? "Dashboard" : customerSession ? "Customer Messages" : "My Store";
           await loadCloudData();
@@ -492,11 +494,14 @@
             sellerSession = null;
             customerSession = null;
             if (session) {
-              const { data: seller, error } = await cloudClient
-                .from("sellers").select("user_id").eq("user_id", session.user.id).maybeSingle();
-              if (!error && seller) sellerSession = session;
-              else if (!error) customerSession = session;
-              else connectionError = error.message;
+              if (session.user.is_anonymous) customerSession = session;
+              else {
+                const { data: seller, error } = await cloudClient
+                  .from("sellers").select("user_id").eq("user_id", session.user.id).maybeSingle();
+                if (!error && seller) sellerSession = session;
+                else if (!error) customerSession = session;
+                else connectionError = error.message;
+              }
             }
             currentPage = isSeller() ? "Dashboard" : customerSession ? "Customer Messages" : "My Store";
             await loadCloudData();
@@ -598,7 +603,7 @@
       function conversationList() {
         return state.conversations.map((c) => {
           const last = c.messages[c.messages.length - 1];
-          return `<button class="conversation ${c.id === currentConversation ? "selected" : ""}" data-conversation="${escapeHtml(c.id)}"><span class="customer-avatar">${escapeHtml(c.avatar || initials(c.name))}</span><span class="conversation-copy"><span class="conversation-top"><span>${escapeHtml(c.name)}</span><span class="conversation-time">${escapeHtml(last?.time || "")}</span></span><span class="message-email">${escapeHtml(c.email)}</span><span class="conversation-preview">${escapeHtml(last?.text || "Start a conversation")}</span></span></button>`;
+          return `<button class="conversation ${c.id === currentConversation ? "selected" : ""}" data-conversation="${escapeHtml(c.id)}"><span class="customer-avatar">${escapeHtml(c.avatar || initials(c.name))}</span><span class="conversation-copy"><span class="conversation-top"><span>${escapeHtml(c.name)}</span><span class="conversation-time">${escapeHtml(last?.time || "")}</span></span><span class="message-email">${escapeHtml(c.email || "Anonymous customer")}</span><span class="conversation-preview">${escapeHtml(last?.text || "Start a conversation")}</span></span></button>`;
         }).join("") || '<div class="empty-state">No messages yet.</div>';
       }
       function currentThread() {
@@ -610,21 +615,21 @@
         const customer = !isSeller();
         const title = conversation ? (customer ? "Your private conversation" : escapeHtml(conversation.name)) : "Message the shop";
         const subtitle = conversation
-          ? (customer ? "Only you and the shop owner can see these messages." : escapeHtml(conversation.email))
+          ? (customer ? "Only you and the shop owner can see these messages." : escapeHtml(conversation.email || "Anonymous customer"))
           : "Only you and the shop owner will see your message.";
         const messages = conversation?.messages || [];
         return `<div class="thread-header"><div class="customer-avatar">${customer ? "🌿" : escapeHtml(conversation.avatar || initials(conversation.name))}</div><div><strong>${title}</strong><span>${subtitle}</span></div></div><div class="thread-body">${messages.map((message) => `<div class="message ${message.from === (customer ? "customer" : "seller") ? "mine" : ""}">${escapeHtml(message.text)}<small>${escapeHtml(message.time)}</small></div>`).join("")}${!messages.length ? `<div class="empty-state"><strong>${customer ? "Say hello to the shop" : ""}</strong>${customer ? "Send a message and the shop owner will reply here." : "This conversation is ready for your reply."}</div>` : ""}</div><form class="message-form" id="message-form"><input type="hidden" name="conversationId" value="${escapeHtml(conversation?.id || "")}"><input id="message-input" name="message" placeholder="${customer ? "Write a message to the shop…" : "Write a kind reply…"}" aria-label="Message" required maxlength="2000" autocomplete="off"><button class="button small" type="submit">${customer ? "Send" : "Reply"} ${icon("arrow")}</button></form>`;
       }
       function messagesPage() {
         if (cloudClient && !isSeller() && !customerSession) {
-          return `<div class="page-heading"><div><p class="eyebrow">Private customer support</p><h1>Message the shop</h1><p class="subtitle">Sign in with your email to start or continue a private conversation.</p></div></div>${customerLoginPage()}`;
+          return `<div class="page-heading"><div><p class="eyebrow">Private customer support</p><h1>Message the shop</h1><p class="subtitle">Continue as a guest to start a private conversation.</p></div></div>${customerLoginPage()}`;
         }
         return `<div class="page-heading"><div><p class="eyebrow">${isSeller() ? "Private customer support" : "Your private conversation"}</p><h1>${isSeller() ? "Messages" : "Messages with the shop"}</h1><p class="subtitle">${isSeller() ? "Only you can see your customers’ conversations." : "Only you and the shop owner can see this conversation."}</p></div></div><section class="panel messages-layout" ${isSeller() ? "" : 'style="grid-template-columns:minmax(0, 1fr)"'}>${isSeller() ? `<div class="conversation-list">${conversationList()}</div>` : ""}<div class="thread">${threadContent()}</div></section>`;
       }
       function customerList() {
         const byEmail = new Map();
         state.orders.forEach((order) => {
-          const key = order.email.toLowerCase();
+          const key = `email:${order.email.toLowerCase()}`;
           const entry = byEmail.get(key) || { name: order.customer, email: order.email, orders: 0, spent: 0, last: order.date };
           entry.orders += 1;
           if (order.status !== "Cancelled") entry.spent += order.total;
@@ -632,14 +637,17 @@
           byEmail.set(key, entry);
         });
         state.conversations.forEach((conversation) => {
-          const key = conversation.email.toLowerCase();
-          if (!byEmail.has(key)) byEmail.set(key, { name: conversation.name, email: conversation.email, orders: 0, spent: 0, last: "" });
+          const email = conversation.email || "";
+          const key = email ? `email:${email.toLowerCase()}` : `user:${conversation.customerId}`;
+          const existing = byEmail.get(key);
+          if (existing) existing.conversationId = conversation.id;
+          else byEmail.set(key, { name: conversation.name, email: email || "Anonymous customer", orders: 0, spent: 0, last: "", conversationId: conversation.id });
         });
         return [...byEmail.values()].sort((a, b) => b.orders - a.orders || a.name.localeCompare(b.name));
       }
       function customerCards() {
         const customers = customerList();
-        return customers.length ? customers.map((customer) => `<article class="customer-card"><div class="customer-card-top"><div class="customer-avatar">${escapeHtml(initials(customer.name))}</div><div><h3>${escapeHtml(customer.name)}</h3><p>${escapeHtml(customer.email)}</p></div></div><div class="customer-card-stats"><div><strong>${customer.orders}</strong><span>ORDERS</span></div><div><strong>${money(customer.spent)}</strong><span>TOTAL SPENT</span></div></div><div class="customer-card-footer"><span class="table-sub">${customer.last ? `Last order ${formatDate(customer.last)}` : "New customer"}</span><button class="text-button" data-message-customer="${escapeHtml(customer.email)}">Message →</button></div></article>`).join("") : '<div class="empty-state">Your customers will be right here.</div>';
+        return customers.length ? customers.map((customer) => `<article class="customer-card"><div class="customer-card-top"><div class="customer-avatar">${escapeHtml(initials(customer.name))}</div><div><h3>${escapeHtml(customer.name)}</h3><p>${escapeHtml(customer.email)}</p></div></div><div class="customer-card-stats"><div><strong>${customer.orders}</strong><span>ORDERS</span></div><div><strong>${money(customer.spent)}</strong><span>TOTAL SPENT</span></div></div><div class="customer-card-footer"><span class="table-sub">${customer.last ? `Last order ${formatDate(customer.last)}` : "New customer"}</span>${customer.conversationId ? `<button class="text-button" data-message-conversation="${escapeHtml(customer.conversationId)}">Message →</button>` : cloudClient ? "" : `<button class="text-button" data-message-customer="${escapeHtml(customer.email)}">Message →</button>`}</div></article>`).join("") : '<div class="empty-state">Your customers will be right here.</div>';
       }
       function customersPage() {
         return `<div class="page-heading"><div><p class="eyebrow">People who make it possible</p><h1>Customers</h1><p class="subtitle">Get to know the folks who love what you make.</p></div><span style="color:#92978f;font-size:11px">${customerList().length} lovely customers</span></div><div class="customer-grid">${customerCards()}</div>`;
@@ -653,7 +661,7 @@
       }
       function customerLoginPage() {
         if (!cloudClient) return `<div class="auth-card"><section class="panel"><h2>Customer messaging needs the online shop</h2><p class="subtitle">Finish the Supabase setup before customers can send private messages.</p>${connectionError ? `<p class="inline-error">${escapeHtml(connectionError)}</p>` : ""}</section></div>`;
-        return `<div class="auth-card"><section class="panel"><div class="auth-icon">${icon("chat")}</div><h1>Message the shop</h1><p class="subtitle">Enter your email and we’ll send you a secure sign-in link. Your conversation is private to you and the shop owner.</p>${connectionError ? `<p class="inline-error" role="alert">${escapeHtml(connectionError)}</p>` : ""}${newCustomerLink ? `<div class="message-notice" role="status">Check <strong>${escapeHtml(newCustomerLink)}</strong> for your sign-in link, then return here to message the shop.</div>` : `<form id="customer-login-form" class="modal-body" style="padding:18px 0 0"><div class="field"><label for="customer-email">Your email</label><input id="customer-email" name="email" type="email" autocomplete="email" required maxlength="320"></div><div class="modal-footer"><button class="button" type="submit" ${actionBusy ? "disabled" : ""}>${actionBusy ? "Sending…" : "Email me a sign-in link"}</button></div></form>`}<div class="modal-footer" style="justify-content:flex-start;margin-top:12px"><button class="text-button" data-page="My Store">← Back to shop</button></div></section></div>`;
+        return `<div class="auth-card"><section class="panel"><div class="auth-icon">${icon("chat")}</div><h1>Message the shop</h1><p class="subtitle">Continue as a guest to start a private conversation. No email or verification is needed.</p><div class="message-notice" role="note">Your messages are private to this browser session. If you sign out or clear this browser's saved data, you won’t be able to recover them.</div>${connectionError ? `<p class="inline-error" role="alert">${escapeHtml(connectionError)}</p>` : ""}<form id="customer-anon-form" class="modal-body" style="padding:18px 0 0"><div class="modal-footer"><button class="button" type="submit" ${actionBusy ? "disabled" : ""}>${actionBusy ? "Connecting…" : "Continue as guest"}</button></div></form><div class="modal-footer" style="justify-content:flex-start;margin-top:12px"><button class="text-button" data-page="My Store">← Back to shop</button></div></section></div>`;
       }
       function storefront() {
         const products = state.products.filter((p) => `${p.name} ${p.category}`.toLowerCase().includes(storeFilter.toLowerCase()));
@@ -733,7 +741,6 @@
         }
         if (target.hasAttribute("data-contact-shop")) {
           currentPage = cloudClient ? (customerSession ? "Customer Messages" : "Customer Login") : "Customer Login";
-          newCustomerLink = "";
           render(); return;
         }
         if (target.hasAttribute("data-open-product")) { productModal(); return; }
@@ -773,6 +780,11 @@
           state.products = state.products.filter((p) => p.id !== target.dataset.deleteProduct);
           state.cart = state.cart.filter((item) => item.productId !== target.dataset.deleteProduct);
           save(); document.querySelector(".modal-backdrop")?.remove(); render(); notify("Product removed from your shop."); return;
+        }
+        if (target.dataset.messageConversation) {
+          currentConversation = target.dataset.messageConversation;
+          currentPage = "Messages";
+          render(); return;
         }
         if (target.dataset.messageCustomer) {
           const conversation = state.conversations.find((c) => c.email.toLowerCase() === target.dataset.messageCustomer.toLowerCase());
@@ -841,6 +853,12 @@
             render();
             return;
           }
+          if (data.user.is_anonymous) {
+            await cloudClient.auth.signOut();
+            connectionError = "Guest sessions cannot access the seller dashboard.";
+            sellerSession = null; customerSession = null; currentPage = "Login"; render();
+            return;
+          }
           const { data: seller, error: sellerError } = await cloudClient
             .from("sellers").select("user_id").eq("user_id", data.user.id).maybeSingle();
           if (sellerError || !seller) {
@@ -856,23 +874,22 @@
           notify("Welcome back to your shop.");
           return;
         }
-        if (event.target.id === "customer-login-form") {
+        if (event.target.id === "customer-anon-form") {
           if (actionBusy) return;
           actionBusy = true;
-          const form = new FormData(event.target);
-          const email = String(form.get("email")).trim();
-          const { error } = await cloudClient.auth.signInWithOtp({
-            email,
-            options: {
-              shouldCreateUser: true,
-              emailRedirectTo: `${window.location.origin}${window.location.pathname}`
-            }
-          });
+          render();
+          const { data, error } = await cloudClient.auth.signInAnonymously();
           actionBusy = false;
           if (error) { connectionError = error.message; render(); return; }
+          if (!data.session) {
+            connectionError = "Guest sign-in completed without an active session. Please try again.";
+            render(); return;
+          }
+          sellerSession = null;
+          customerSession = data.session;
           connectionError = "";
-          newCustomerLink = email;
-          render();
+          currentPage = "Customer Messages";
+          await loadCloudData();
           return;
         }
         if (event.target.id === "product-form") {

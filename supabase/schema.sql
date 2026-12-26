@@ -47,6 +47,7 @@ as $$
     select 1
     from public.sellers
     where user_id = (select auth.uid())
+      and coalesce((select auth.jwt() ->> 'is_anonymous'), 'false') <> 'true'
   );
 $$;
 
@@ -232,10 +233,12 @@ create table if not exists public.conversations (
   id uuid primary key default gen_random_uuid(),
   customer_id uuid not null unique references auth.users (id) on delete cascade,
   customer_name text not null,
-  customer_email text not null,
+  customer_email text not null default '',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.conversations alter column customer_email set default '';
 
 create table if not exists public.messages (
   id uuid primary key default gen_random_uuid(),
@@ -285,12 +288,13 @@ as $$
 declare
   v_user_id uuid := (select auth.uid());
   v_is_seller boolean;
+  v_is_anonymous boolean := coalesce((select auth.jwt() ->> 'is_anonymous'), 'false') = 'true';
   v_email text;
   v_conversation_id uuid := p_conversation_id;
   v_sender_role text;
 begin
   if v_user_id is null then
-    raise exception 'Sign in with your email before sending a message.';
+    raise exception 'Sign in before sending a message.';
   end if;
 
   if char_length(trim(coalesce(p_body, ''))) not between 1 and 2000 then
@@ -312,16 +316,23 @@ begin
     end if;
     v_sender_role := 'seller';
   else
-    v_email := lower(trim(coalesce((select auth.jwt() ->> 'email'), '')));
-    if v_email = '' then
-      raise exception 'A verified email address is required to message the shop.';
+    if v_is_anonymous then
+      v_email := '';
+    else
+      v_email := lower(trim(coalesce((select auth.jwt() ->> 'email'), '')));
+      if v_email = '' then
+        raise exception 'An email address is required for this account to message the shop.';
+      end if;
     end if;
 
     if v_conversation_id is null then
       insert into public.conversations (customer_id, customer_name, customer_email)
         values (
           v_user_id,
-          coalesce(nullif(trim(p_customer_name), ''), split_part(v_email, '@', 1)),
+          case
+            when v_is_anonymous then 'Guest ' || left(v_user_id::text, 8)
+            else coalesce(nullif(trim(p_customer_name), ''), split_part(v_email, '@', 1))
+          end,
           v_email
         )
         on conflict (customer_id) do nothing

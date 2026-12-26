@@ -1,21 +1,22 @@
-# Goodshop database, private messages, and product photos
+# Goodshop database, guest messages, and product photos
 
 The site is a static GitHub Pages app. Supabase provides its database, authentication, and product-image storage; GitHub Pages only serves the website. No service-role key belongs in the website.
 
 ## 1. Apply the database and storage setup
 
 1. The site is connected to the project in [`supabase-config.js`](supabase-config.js). Open its [Supabase SQL Editor](https://supabase.com/dashboard/project/gequrdtosrqliqftlfjv/sql/new).
-2. Open [`supabase/schema.sql`](supabase/schema.sql), copy the entire file, paste it into SQL Editor, and click **Run**. Run the entire updated file even if you previously ran an older version. It creates/upgrades the product, order, and private-message tables, applies row-level security, and creates the public-read / seller-upload-only `product-images` bucket.
+2. Open [`supabase/schema.sql`](supabase/schema.sql), copy the entire file, paste it into SQL Editor, and click **Run**. Run the entire updated file even if you previously ran an older version. It creates/upgrades the product, order, and private-message tables, blocks anonymous seller privileges, applies row-level security, and creates the public-read / seller-upload-only `product-images` bucket.
 3. The project's URL and **publishable** key are already configured. That key is meant to be public; row-level security protects seller data. Never put a `service_role` or secret key in website code.
 
-## 2. Turn on customer email sign-in
+## 2. Enable guest messaging
 
-1. In **Authentication → Providers → Email**, enable the Email provider, **Allow new users to sign up**, and email confirmations. Customers need verified accounts before creating a private conversation. Only the account you explicitly add as a seller below receives seller access; regular customer accounts cannot read other customers’ messages or upload product photos.
-2. In **Authentication → URL Configuration → Redirect URLs**, allow `https://muktarahmedfuruqun-alt.github.io/goodshop-storefront/`. Supabase emails link customers back to that address.
+1. In **Authentication → Sign In / Providers**, enable **Anonymous Sign-Ins**. Customers can then choose **Message the shop → Continue as guest** without email or email verification.
+2. Keep the **Email** provider and password sign-in enabled for your seller login. Email confirmations and public email sign-ups are not needed for guest messaging; you can leave email sign-ups off.
+3. Guest conversations are private to the anonymous Supabase user ID under row-level security. Guest access is tied to that browser's saved session: if a customer signs out, clears browser data, or switches devices, they cannot recover the old conversation. Anyone can create a guest account, so anonymous sign-in does not verify a real-world identity.
 
 ## 3. Create and authorize the seller account
 
-1. Open **Authentication → Users → Add user**. Create your email/password seller account and confirm its email.
+1. Open **Authentication → Users → Add user**. Create or keep your email/password seller account.
 2. In SQL Editor, run this statement, replacing the example with the exact seller email:
 
    ```sql
@@ -24,15 +25,17 @@ The site is a static GitHub Pages app. Supabase provides its database, authentic
    on conflict (user_id) do nothing;
    ```
 
-3. Open the [store](https://muktarahmedfuruqun-alt.github.io/goodshop-storefront/). **Seller login** is the small link at the bottom of the storefront. Add products and upload their photos from **Products**. Only approved sellers can write to storage; customers can view published product photos.
+3. Open the [store](https://muktarahmedfuruqun-alt.github.io/goodshop-storefront/). **Seller login** is the small link at the bottom of the storefront. Sign in with your seller email/password. Only this explicitly approved account can use seller actions or write to storage; guest sessions are denied seller privileges by the database policies.
 
-## 4. How private customer messaging works
+## 4. How private guest messaging works
 
-1. A customer chooses **Message the shop**, enters their email, and opens the sign-in link Supabase emails them.
-2. After signing in, they can start or continue their private conversation. The customer and the explicitly authorized seller can see that thread; other customers cannot read it.
-3. The seller replies from **Messages** in the dashboard. Customers return to the same shop on the same device/browser and sign in with their email link to see the reply. The dashboard refreshes for new messages automatically.
+1. A customer chooses **Message the shop**, then **Continue as guest**. Supabase creates a private anonymous account for that browser session.
+2. They can start or continue their conversation while that session remains saved. The customer and the authorized seller can see that thread; other customer sessions cannot read it.
+3. The seller replies from **Messages** in the dashboard. The customer returns to the same shop on the same browser session to see the reply. The dashboard refreshes for new messages automatically.
 
 If you edit `supabase-config.js` in GitHub's browser editor, commit to `main` and wait for **Deploy static content to Pages** to finish.
+
+Anonymous sign-ins can be abused to create many accounts or send spam. Add CAPTCHA and abuse controls before relying on guest messaging at high volume; the website does not currently implement a CAPTCHA challenge.
 
 ## Checkout limitations
 
